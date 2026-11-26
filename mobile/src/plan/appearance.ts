@@ -1,0 +1,117 @@
+import type { PlanRoom, Point } from './types';
+
+/**
+ * Вид помещений на плане: цвета и подписи. Те же правила, что у картинок, по которым план согласовывался
+ * (tools/plan-extract/render_floor.py). Цвета не зависят от темы телефона.
+ */
+export const PLAN_COLORS = {
+  background: '#E6EBF4',
+  contextFill: '#D6D8DE',
+  contextLine: '#BCC0CB',
+  floor: '#F7F9FD',
+  wall: '#6F7FA8',
+  stair: '#3B6FE6',
+  label: '#26304A',
+  target: '#FFB020',
+  start: '#5BD38F',
+  route: '#E5391F',
+  entrance: '#1D9A4A',
+  entranceLabel: '#12703A',
+} as const;
+
+export function roomStyle(room: PlanRoom): { fill: string; stroke: string } {
+  if (room.tone === 'gray') return { fill: PLAN_COLORS.contextFill, stroke: '#9BA1B3' };
+  const classroom = room.tone !== 'service' && (room.ref !== '' || room.office === true);
+  return { fill: classroom ? '#D3DEF8' : '#E3DDF1', stroke: '#7F90C0' };
+}
+
+export interface LabelLine {
+  text: string;
+  x: number;
+  /** Базовая линия строки. */
+  y: number;
+  size: number;
+  bold: boolean;
+}
+
+export interface Label {
+  lines: LabelLine[];
+  /** Подпись повёрнута на −90° вокруг этой точки (узкое высокое помещение). */
+  turn?: Point;
+}
+
+/** Средняя ширина знака в долях кегля. */
+const GLYPH = 0.6;
+const LEADING = 1.12;
+
+/** Перенос по словам: строки не длиннее chars знаков; null, если какое-то слово длиннее строки. */
+function wrap(text: string, chars: number): string[] | null {
+  const lines = [''];
+  for (const word of text.split(/\s+/)) {
+    if (word.length > chars) return null;
+    const candidate = `${lines[lines.length - 1]} ${word}`.trim();
+    if (candidate.length <= chars) lines[lines.length - 1] = candidate;
+    else lines.push(word);
+  }
+  return lines;
+}
+
+/** Наибольший кегль, при котором текст с переносами помещается в прямоугольник. */
+function fitBlock(text: string, width: number, height: number, largest: number, smallest: number): { size: number; lines: string[] } | null {
+  for (let size = largest; size >= smallest; size -= 0.5) {
+    const lines = wrap(text, Math.floor((width * 0.94) / (size * GLYPH)));
+    if (lines !== null && lines.length * size * LEADING <= height * 0.94) return { size, lines };
+  }
+  return null;
+}
+
+/** Центр масс фигуры: у непрямоугольных помещений подпись не уезжает к стене. */
+function areaCentroid(polygon: readonly Point[]): Point {
+  let area = 0;
+  let x = 0;
+  let y = 0;
+  for (let i = 0; i < polygon.length; i++) {
+    const [x0, y0] = polygon[i];
+    const [x1, y1] = polygon[(i + 1) % polygon.length];
+    const cross = x0 * y1 - x1 * y0;
+    area += cross;
+    x += (x0 + x1) * cross;
+    y += (y0 + y1) * cross;
+  }
+  return [x / (3 * area), y / (3 * area)];
+}
+
+export function roomLabel(room: PlanRoom): Label | null {
+  const { ref } = room;
+  const title = room.title ?? '';
+  if (ref === '' && title === '') return null;
+  const [cx, cy] = areaCentroid(room.polygon);
+  const xs = room.polygon.map((p) => p[0]);
+  const ys = room.polygon.map((p) => p[1]);
+  const width = Math.max(...xs) - Math.min(...xs);
+  const height = Math.max(...ys) - Math.min(...ys);
+  const line = (text: string, y: number, size: number, bold: boolean): LabelLine => ({ text, x: cx, y, size, bold });
+  const block = (centerY: number, size: number, lines: string[], bold: boolean): LabelLine[] =>
+    lines.map((text, n) => line(text, centerY - (lines.length * size * LEADING) / 2 + size * (0.9 + LEADING * n), size, bold));
+
+  if (title === '') {
+    const size = Math.max(7, Math.min(20, (width * 0.92) / (ref.length * 0.58), height * 0.7));
+    return { lines: [line(ref, cy + size / 3, size, true)] };
+  }
+  if (ref === '') {
+    const largest = room.office === true ? 14 : 20; // кабинеты без номера подписываются мельче служебных помещений
+    const flat = fitBlock(title, width, height, largest, 8);
+    // вертикально только там, где в строку не помещается читаемо
+    const upright = height > width * 1.3 && (flat === null || flat.size < 9) ? fitBlock(title, height, width, largest, 8) : null;
+    if (upright !== null && (flat === null || upright.size > flat.size)) return { lines: block(cy, upright.size, upright.lines, true), turn: [cx, cy] };
+    const chosen = flat ?? { size: 7, lines: [title] };
+    return { lines: block(cy, chosen.size, chosen.lines, true) };
+  }
+  const number = Math.min(19, (width * 0.9) / (ref.length * 0.58), height * 0.34);
+  const rest = fitBlock(title, width, height - number * 1.25, 13, 3.5);
+  if (rest === null) return { lines: [line(ref, cy + number / 3, number, true)] };
+  const top = cy - (number * 1.15 + rest.lines.length * rest.size * LEADING) / 2;
+  return {
+    lines: [line(ref, top + number * 0.92, number, true), ...block(top + number * 1.15 + (rest.lines.length * rest.size * LEADING) / 2, rest.size, rest.lines, false)],
+  };
+}

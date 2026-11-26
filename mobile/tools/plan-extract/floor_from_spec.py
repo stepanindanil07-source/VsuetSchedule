@@ -75,7 +75,7 @@ def main(spec_path, out_path):
             if r.get('title'):
                 room['title'] = r['title']
             if r.get('tone'):
-                room['tone'] = r['tone']  # цвет как в исходнике: 'gray' или 'pink' (помещения без названия)
+                room['tone'] = r['tone']  # особый цвет: 'gray' (как в исходнике) или 'service' (служебный, хотя есть номер)
             if r.get('office'):
                 room['office'] = True  # кабинет без номера: рисуется как аудитория, а не как служебное помещение
             rooms.append(room)

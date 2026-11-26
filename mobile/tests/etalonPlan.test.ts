@@ -1,25 +1,90 @@
+import { buildGrid, terminals } from '../src/plan/grid';
 import { findRooms, pointInPolygon } from '../src/plan/rooms';
 import { buildGraph, routeBetween } from '../src/plan/routing';
-import type { PlanData } from '../src/plan/types';
+import type { PlanData, PlanFloor, PlanRoom, Point } from '../src/plan/types';
 
-/** Эталон плана (в git не хранится): проверки выполняются, только если файл есть рядом. */
+/** Согласованные планы этажей (в git не хранятся): проверки выполняются, только если файл есть рядом. */
 let plan: PlanData | null = null;
 try {
-  plan = (require('../src/plan/etalon/mainFloor1') as { ETALON_PLAN: PlanData }).ETALON_PLAN;
+  plan = (require('../src/plan/etalon/mainBuilding') as { BUILDING_PLAN: PlanData }).BUILDING_PLAN;
 } catch {
   plan = null;
 }
+
+const named = (floor: PlanFloor): PlanRoom[] => floor.rooms.filter((r) => r.ref !== '' || r.title !== undefined);
+const name = (r: PlanRoom): string => r.ref || (r.title ?? 'блок');
+
+/** Группы помещений, между которыми на самом этаже можно пройти. */
+function parts(floor: PlanFloor): string[][] {
+  const grid = buildGrid(floor);
+  const part = new Int32Array(grid.points.length).fill(-1);
+  for (let first = 0; first < part.length; first++) {
+    if (part[first] !== -1) continue;
+    const queue = [first];
+    part[first] = first;
+    while (queue.length > 0) {
+      const node = queue.pop()!;
+      for (const next of grid.next.subarray(node * 4, node * 4 + 4)) {
+        if (next !== -1 && part[next] === -1) {
+          part[next] = first;
+          queue.push(next);
+        }
+      }
+    }
+  }
+  // помещение с входами из двух частей их не соединяет: оно считается в обеих
+  const groups = new Map<number, string[]>();
+  for (const room of named(floor)) {
+    for (const id of new Set(terminals(floor, grid, room).map((t) => part[t.node]))) {
+      if (!groups.has(id)) groups.set(id, []);
+      groups.get(id)!.push(name(room));
+    }
+  }
+  return [...groups.values()].sort((a, b) => b.length - a.length);
+}
+
+const side = (a: Point, b: Point, c: Point) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
+const crosses = (a: Point, b: Point, c: Point, d: Point) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
+
+/** Конец линии у одной из дверей помещения: он может сдвинуться вдоль стены на пару шагов сетки. */
+const atDoor = (point: Point, room: PlanRoom): boolean => (room.doors ?? []).some(([x, y]) => Math.hypot(point[0] - x, point[1] - y) <= 10);
+
+/** Что не так с маршрутом: заход в помещение (глубже единицы от края, своё тоже), пересечение стены или косой отрезок. */
+function faults(floor: PlanFloor, points: Point[]): string[] {
+  const others = named(floor).map((r) => {
+    const xs = r.polygon.map((p) => p[0]);
+    const ys = r.polygon.map((p) => p[1]);
+    return { room: r, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+  });
+  const found = new Set<string>();
+  for (let i = 1; i < points.length; i++) {
+    const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+    for (const [c, d] of floor.walls ?? []) if (crosses(points[i - 1], points[i], c, d)) found.add('стена');
+    if (Math.abs(ax - bx) > 1e-6 && Math.abs(ay - by) > 1e-6) found.add('косой отрезок');
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2));
+    for (let k = 0; k <= n; k++) {
+      const x = ax + ((bx - ax) * k) / n;
+      const y = ay + ((by - ay) * k) / n;
+      for (const o of others) {
+        if (x <= o.x0 + 1 || x >= o.x1 - 1 || y <= o.y0 + 1 || y >= o.y1 - 1) continue;
+        if ([[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dy]) => pointInPolygon([x + dx, y + dy], o.room.polygon))) found.add(name(o.room));
+      }
+    }
+  }
+  return [...found];
+}
+
 // describe.skip всё равно выполняет тело блока, поэтому при отсутствии файла блок не объявляется вовсе
 if (plan === null) {
-  it.skip('эталона плана нет (в git не хранится): проверки пропущены', () => undefined);
-} else describe('эталон плана первого этажа', () => {
-  const floor = plan!.buildings[0].floors[0];
-  const graph = buildGraph(floor);
-  const room = (ref: string) => findRooms(plan!, ref)[0].room;
+  it.skip('планов этажей нет (в git не хранятся): проверки пропущены', () => undefined);
+} else describe('планы этажей главного корпуса', () => {
+  const building = plan!.buildings[0];
+  const floor = (level: number): PlanFloor => building.floors.find((f) => f.level === level)!;
 
-  it('есть контур здания и пронумерованные помещения', () => {
-    expect(floor.outline!.length).toBeGreaterThan(0);
-    expect(floor.rooms.filter((r) => r.ref !== '').length).toBeGreaterThan(75);
+  it('есть этажи от −1 до 5, общий серый контур и контур каждого этажа', () => {
+    expect(building.floors.map((f) => f.level)).toEqual([-1, 1, 2, 3, 4, 5]);
+    expect(building.context!.length).toBeGreaterThan(0);
+    for (const f of building.floors) expect(f.outline!.length).toBeGreaterThan(0);
   });
 
   it('правки владельца проекта: 1б, медпункт 101, 128, 138 и 140', () => {
@@ -27,78 +92,124 @@ if (plan === null) {
     expect(findRooms(plan!, '101')[0].room.title).toBe('Медпункт');
   });
 
-  it('северо-восточное крыло отмечено как доступное только со 2 этажа', () => {
-    for (const ref of ['019', '01', '012', '016', '031']) expect(room(ref).access).toBe('UPPER_FLOOR');
-    for (const ref of ['105', '129', '145', '151', '130']) expect(room(ref).access).toBeUndefined();
+  it('связность по этажам та, что согласована: раздельные части только там, где прохода нет', () => {
+    const summary = Object.fromEntries(building.floors.map((f) => [f.level, parts(f)]));
+    const sizes = Object.fromEntries(Object.entries(summary).map(([level, list]) => [level, list.map((p) => p.length)]));
+    expect(sizes).toEqual({ '-1': [13, 11, 3], '1': [64, 26], '2': [87, 3, 1], '3': [53, 16, 1], '4': [49], '5': [6] });
+    // 2 этаж: к 21, 20 и 22 ведёт одна лестница, к 19 другая
+    expect([...summary['2'][1]].sort()).toEqual(['20', '21', '22']);
+    expect(summary['2'][2]).toEqual(['19']);
+    expect(summary['3'][2]).toEqual(['Музей']);
   });
 
-  it('маршрут в основной части есть, в северо-восточное крыло на этом этаже не строится', () => {
-    expect(routeBetween(floor, room('105'), room('151'), graph)).not.toBeNull();
-    expect(routeBetween(floor, room('102'), room('134'), graph)).not.toBeNull();
-    expect(routeBetween(floor, room('111'), room('019'), graph)).toBeNull();
-    expect(routeBetween(floor, room('019'), room('111'), graph)).toBeNull();
+  it('у каждого названного помещения есть согласованная дверь, и к каждой двери есть проход', () => {
+    const wrong = building.floors.flatMap((f) => {
+      const grid = buildGrid(f);
+      return named(f)
+        .filter((r) => !r.doors?.length || terminals(f, grid, r).length !== r.doors.length)
+        .map((r) => `${f.level}: ${name(r)} дверей ${r.doors?.length ?? 0}, с проходом ${terminals(f, grid, r).length}`);
+    });
+    expect(wrong).toEqual([]);
   });
 
-  it('все помещения с номерами вне северо-восточного крыла достижимы от 129', () => {
-    const unreachable = floor.rooms.filter((r) => r.ref !== '' && r.access === undefined && routeBetween(floor, room('129'), r, graph) === null).map((r) => r.ref);
-    expect(unreachable).toEqual([]);
+  it('отметки владельца: две двери у 108 и 206, дверь 211 снизу, большой актовый зал, входы на 1 и 2 этажах', () => {
+    const room = (level: number, ref: string) => floor(level).rooms.find((r) => r.ref === ref)!;
+    expect(room(1, '108').doors).toHaveLength(2);
+    expect(room(2, '206').doors).toHaveLength(2);
+    expect(room(2, '211').doors![0][1]).toBe(622);
+    expect(floor(2).rooms.some((r) => r.title === 'Большой актовый зал (БАЗ)')).toBe(true);
+    expect(building.floors.filter((f) => f.entrances?.length).map((f) => f.level)).toEqual([1, 2]);
   });
 
-  it('маршрут в правое крыло идёт в обход стены у мужского туалета, не сквозь неё', () => {
-    const walls = floor.walls ?? [];
-    expect(walls.length).toBeGreaterThan(0);
-    type P = readonly [number, number];
-    const side = (a: P, b: P, c: P) => Math.sign((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]));
-    const crosses = (a: P, b: P, c: P, d: P) => side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0;
-    for (const [from, to] of [['124', '130'], ['126', '135'], ['102', '151'], ['111', '140'], ['124', '12']] as const) {
-      const route = routeBetween(floor, room(from), room(to), graph);
-      expect(route).not.toBeNull();
-      const path = route!.points.slice(1, -1); // без отрезков от центров комнат до дверей
-      for (let i = 1; i < path.length; i++) {
-        for (const [c, d] of walls) expect({ from, to, through: crosses(path[i - 1], path[i], c, d) }).toEqual({ from, to, through: false });
+  it.each([1, 2])('этаж %i: от входа в здание есть маршрут по проходам', (level) => {
+    const f = floor(level);
+    const graph = buildGraph(f);
+    const bad: string[] = [];
+    let built = 0;
+    for (const room of named(f).filter((_, i) => i % 3 === 0)) {
+      const route = routeBetween(f, { at: f.entrances![0] }, room, graph);
+      if (route === null) continue;
+      built++;
+      const found = faults(f, route.points);
+      if (found.length > 0 || !atDoor(route.points[route.points.length - 1], room)) bad.push(`вход → ${name(room)}: ${found.join(', ')}`);
+    }
+    expect(built).toBeGreaterThan(8);
+    expect(bad).toEqual([]);
+  });
+
+  it.each([-1, 1, 2, 3, 4, 5])('этаж %i: маршруты идут от двери до двери по проходам, не заходя в помещения и сквозь стены', (level) => {
+    const f = floor(level);
+    const graph = buildGraph(f);
+    const rooms = named(f);
+    const bad: string[] = [];
+    let built = 0;
+    for (let i = 0; i < rooms.length; i += 4) {
+      for (let j = 1; j < rooms.length; j += 3) {
+        const [from, to] = [rooms[i], rooms[j]];
+        if (from === to) continue;
+        const route = routeBetween(f, from, to, graph);
+        if (route === null) continue;
+        built++;
+        const found = faults(f, route.points);
+        if (!atDoor(route.points[0], from)) found.push('начало не у двери');
+        if (!atDoor(route.points[route.points.length - 1], to)) found.push('конец не у двери');
+        if (found.length > 0) bad.push(`${name(from)} → ${name(to)}: ${found.join(', ')}`);
       }
+    }
+    expect(built).toBeGreaterThan(0);
+    expect(bad).toEqual([]);
+  });
+
+  it('сама проверка ловит прямую линию сквозь комнаты и стены', () => {
+    const f = floor(1);
+    const straight: Point[] = [[300, 677], [1700, 677]];
+    const found = faults(f, straight);
+    expect(found).toContain('стена');
+    expect(found.length).toBeGreaterThan(5);
+  });
+
+  it('в правое крыло 1 этажа маршрут идёт проходом у мужского туалета', () => {
+    const f = floor(1);
+    const graph = buildGraph(f);
+    const room = (ref: string) => f.rooms.find((r) => r.ref === ref)!;
+    for (const [from, to] of [['124', '130'], ['126', '135'], ['102', '151'], ['111', '140']] as const) {
+      const route = routeBetween(f, room(from), room(to), graph);
+      expect(route).not.toBeNull();
+      expect(faults(f, route!.points)).toEqual([]);
     }
   });
 
-  it('значки лестниц не заходят на помещения и стены', () => {
+  it('значки лестниц не заходят на названные помещения и стены', () => {
     const half = 9;
-    const overlaps = floor.stairs.flatMap(([x, y]) => {
-      const rooms = floor.rooms.filter((r) => {
+    const overlaps = building.floors.flatMap((f) => f.stairs.flatMap(([x, y]) => {
+      const rooms = named(f).filter((r) => {
         const xs = r.polygon.map((p) => p[0]);
         const ys = r.polygon.map((p) => p[1]);
         return x + half > Math.min(...xs) && x - half < Math.max(...xs) && y + half > Math.min(...ys) && y - half < Math.max(...ys);
       });
-      const walls = (floor.walls ?? []).filter(([a, b]) => x + half > Math.min(a[0], b[0]) && x - half < Math.max(a[0], b[0]) && y + half > Math.min(a[1], b[1]) && y - half < Math.max(a[1], b[1]));
-      return rooms.length + walls.length > 0 ? [{ x, y, rooms: rooms.map((r) => r.ref || r.title), walls: walls.length }] : [];
-    });
+      const walls = (f.walls ?? []).filter(([a, b]) => x + half > Math.min(a[0], b[0]) && x - half < Math.max(a[0], b[0]) && y + half > Math.min(a[1], b[1]) && y - half < Math.max(a[1], b[1]));
+      return rooms.length + walls.length > 0 ? [{ floor: f.level, x, y, rooms: rooms.map(name), walls: walls.length }] : [];
+    }));
     expect(overlaps).toEqual([]);
   });
 
   it('помещения не накладываются друг на друга', () => {
-    const boxes = floor.rooms.map((r) => {
-      const xs = r.polygon.map((p) => p[0]);
-      const ys = r.polygon.map((p) => p[1]);
-      return { polygon: r.polygon, name: r.ref || r.title || '(без номера)', x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
-    });
-    const clashes: string[] = [];
-    for (let i = 0; i < boxes.length; i++) {
-      for (let j = i + 1; j < boxes.length; j++) {
-        const a = boxes[i];
-        const b = boxes[j];
-        const w = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0);
-        const h = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
-        // касание стенами (несколько единиц) допустимо, наложение площадью нет
-        if (w <= 4 || h <= 4) continue;
-        // рамки пересекаются; у непрямоугольных помещений проверяем сами фигуры точками внутри пересечения
-        let shared = 0;
+    const clashes = building.floors.flatMap((f) => {
+      const boxes = f.rooms.map((r) => {
+        const xs = r.polygon.map((p) => p[0]);
+        const ys = r.polygon.map((p) => p[1]);
+        return { room: r, x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+      });
+      return boxes.flatMap((a, i) => boxes.slice(i + 1).flatMap((b) => {
+        // касание стенами (несколько единиц) допустимо, наложение площадью нет; у непрямоугольных помещений проверяются сами фигуры
         for (let x = Math.max(a.x0, b.x0) + 2.5; x < Math.min(a.x1, b.x1) - 2; x += 3) {
           for (let y = Math.max(a.y0, b.y0) + 2.5; y < Math.min(a.y1, b.y1) - 2; y += 3) {
-            if (pointInPolygon([x, y], a.polygon) && pointInPolygon([x, y], b.polygon)) shared++;
+            if (pointInPolygon([x, y], a.room.polygon) && pointInPolygon([x, y], b.room.polygon)) return [`${f.level}: ${name(a.room)} × ${name(b.room)}`];
           }
         }
-        if (shared > 0) clashes.push(`${a.name} × ${b.name} у ${Math.max(a.x0, b.x0)},${Math.max(a.y0, b.y0)}`);
-      }
-    }
+        return [];
+      }));
+    });
     expect(clashes).toEqual([]);
   });
 });

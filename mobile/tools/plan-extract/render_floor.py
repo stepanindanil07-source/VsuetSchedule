@@ -5,7 +5,7 @@
 Запуск: render_floor.py floor.json out.png [--context context.json]
   --context  серые контуры здания и соседних построек ({"polygons": [...]}): рисуются под этажом и задают общий охват, поэтому
              все этажи получаются в одном масштабе и положении
-Цвет помещения без номера берётся из исходника: поле tone ('gray' или 'pink'); без него служебный сиреневый.
+Помещения с номером голубые, служебные (без номера, а также tone 'service') сиреневые, tone 'gray' серые.
 """
 import importlib.util
 import json
@@ -22,7 +22,7 @@ spec_.loader.exec_module(ex)
 SIDE = 4000
 GRAY_FILL = '#D6D8DE'
 GRAY_LINE = '#BCC0CB'
-PINK_FILL = '#F5D2D8'
+SERVICE_FILL = '#E3DDF1'
 
 
 def write_png(path, rgb):
@@ -46,6 +46,16 @@ def bounds(floors):
 
 def path_of(loop):
     return 'M' + 'L'.join(f'{x} {y}' for x, y in loop) + 'Z'
+
+
+def _inside(p, polygon):
+    x, y = p
+    result = False
+    for i, (ax, ay) in enumerate(polygon):
+        bx, by = polygon[i - 1]
+        if (ay > y) != (by > y) and x < ax + (y - ay) * (bx - ax) / (by - ay):
+            result = not result
+    return result
 
 
 def area_centroid(poly):
@@ -142,19 +152,20 @@ def main(argv):
     svg = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{x0} {y0} {W} {W}" width="{SIDE}" height="{SIDE}"><rect x="{x0}" y="{y0}" width="{W}" height="{W}" fill="#E6EBF4"/>']
     for lp in context:
         svg.append(f'<path d="{path_of(lp)}" fill="{GRAY_FILL}" stroke="{GRAY_LINE}" stroke-width="3" stroke-linejoin="round"/>')
-    # все контуры этажа одним путём с чётно-нечётной заливкой (как в приложении): внутренние вырезы остаются вырезами
+    # все контуры этажа одним путём с чётно-нечётной заливкой (как в приложении): внутренние вырезы остаются вырезами.
+    # Сначала широкая обводка, поверх неё заливка: видна только внешняя половина линии, поэтому контур везде одной толщины
+    # (есть там помещение или коридор), а стыки соседних частей этажа не рисуются
     shape = ''.join(path_of(lp) for lp in f.get('outline', []))
     if shape:
-        svg.append(f'<path d="{shape}" fill="#F7F9FD" fill-rule="evenodd" stroke="#6F7FA8" stroke-width="3.5" stroke-linejoin="round"/>')
+        svg.append(f'<path d="{shape}" fill="none" stroke="#6F7FA8" stroke-width="7" stroke-linejoin="round"/>')
+        svg.append(f'<path d="{shape}" fill="#F7F9FD" fill-rule="evenodd"/>')
     for r in f['rooms']:
         if r.get('tone') == 'gray':
             fill, line = GRAY_FILL, '#9BA1B3'
-        elif r.get('tone') == 'pink':
-            fill, line = PINK_FILL, '#7F90C0'
-        elif r['ref'] or r.get('office'):
+        elif r.get('tone') != 'service' and (r['ref'] or r.get('office')):
             fill, line = '#D3DEF8', '#7F90C0'
         else:
-            fill, line = '#E3DDF1', '#7F90C0'
+            fill, line = SERVICE_FILL, '#7F90C0'
         svg.append(f'<polygon points="{" ".join(f"{x},{y}" for x, y in r["polygon"])}" fill="{fill}" stroke="{line}" stroke-width="1.5"/>')
     for (ax, ay), (bx, by) in f.get('walls', []):
         svg.append(f'<path d="M{ax} {ay}L{bx} {by}" stroke="#6F7FA8" stroke-width="3.5" stroke-linecap="square"/>')
@@ -162,6 +173,21 @@ def main(argv):
         svg.append(f'<path d="M{sx - 9} {sy + 9}H{sx - 3}V{sy + 3}H{sx + 3}V{sy - 3}H{sx + 9}V{sy - 9}" fill="none" stroke="#3B6FE6" stroke-width="3.5"/>')
     for r in f['rooms']:
         svg.extend(label_svg(r))
+    # предложения дверей (doors.py): sure сторона одна, guess догадка, other другой возможный вариант
+    for door in f.get('doors', []):
+        radius, fill, line = {'sure': (5.5, '#1D9A4A', '#FFFFFF'), 'guess': (7, '#E5391F', '#FFFFFF'), 'other': (5, '#FFFFFF', '#E5391F')}[door['kind']]
+        svg.append(f'<circle cx="{door["at"][0]}" cy="{door["at"][1]}" r="{radius}" fill="{fill}" stroke="{line}" stroke-width="2.5"/>')
+    if opts.get('--room-doors') == 'yes':  # согласованные двери помещений: картинка для сверки
+        for r in f['rooms']:
+            for x, y in r.get('doors', []):
+                svg.append(f'<circle cx="{x}" cy="{y}" r="6" fill="#1D9A4A" stroke="#FFFFFF" stroke-width="2.5"/>')
+    for x, y in f.get('entrances', []):
+        # вход в здание: отметка на стене и подпись снаружи здания
+        inward = next(((dx, dy) for dx, dy in ((1, 0), (0, 1), (-1, 0), (0, -1))
+                       if all(sum(_inside((x + dx * 8 - dy * s, y + dy * 8 + dx * s), lp) for lp in f['outline']) % 2 for s in (-4, 0, 4))), (0, 1))
+        tx, ty = x - inward[0] * 24, y - inward[1] * 20 + 5
+        svg.append(f'<circle cx="{x}" cy="{y}" r="10" fill="#1D9A4A" stroke="#FFFFFF" stroke-width="3"/>')
+        svg.append(f'<text x="{tx}" y="{ty}" font-size="15" font-weight="bold" text-anchor="middle" font-family="Helvetica" fill="#12703A">Вход</text>')
     svg.append(f'<text x="{x0 + W / 2}" y="{y0 + H - 14}" font-size="26" font-weight="bold" text-anchor="middle" font-family="Helvetica" fill="#6F7FA8">{f["title"]}</text>')
     svg.append('</svg>')
 
