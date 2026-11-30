@@ -9,7 +9,7 @@ import { useAppStore, useServices, useStoreApi } from '../common/StoreContext';
 import { Screen } from '../common/Screen';
 import { useWeekResolver } from '../common/week';
 import { AppearanceCard } from './AppearanceCard';
-import { SendReportButton } from './SendReport';
+import { FeedbackButtons } from './SendReport';
 
 export function SettingsScreen({ onChangeGroup }: { onChangeGroup: () => void }) {
   const store = useStoreApi();
@@ -98,9 +98,9 @@ export function SettingsScreen({ onChangeGroup }: { onChangeGroup: () => void })
       </Card>
 
       <Card style={styles.card}>
-        <Heading>Что-то не так с расписанием?</Heading>
-        <Body muted>Отправьте отчёт разработчику, это поможет найти ошибку.</Body>
-        <SendReportButton />
+        <Heading>Нашли ошибку или есть идея?</Heading>
+        <Body muted>Напишите боту приложения в Telegram. Если ошибка в расписании, нажмите «Отправить отчёт» и выберите этого бота.</Body>
+        <FeedbackButtons />
       </Card>
     </ScrollView>
     </Screen>

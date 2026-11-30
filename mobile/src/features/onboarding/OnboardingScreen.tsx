@@ -5,7 +5,7 @@ import { Banner, Body, Button, Card, Title } from '../common/components';
 import { useAppStore, useStoreApi } from '../common/StoreContext';
 import { Screen } from '../common/Screen';
 import { useTheme } from '../common/theme';
-import { SendReportButton } from '../settings/SendReport';
+import { FeedbackButtons } from '../settings/SendReport';
 
 const STAGE_TEXT: Record<SyncProgress['stage'], string> = {
   CHECKING: 'Скачиваю файлы расписания с сайта университета',
@@ -60,7 +60,7 @@ export function OnboardingScreen() {
               ))}
             </Backing>
           )}
-          <SendReportButton />
+          <FeedbackButtons />
         </View>
       )}
 

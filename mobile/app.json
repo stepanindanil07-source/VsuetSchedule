@@ -2,7 +2,7 @@
   "expo": {
     "name": "Расписание ВГУИТ",
     "slug": "vsuet-schedule",
-    "version": "1.5.0",
+    "version": "1.6.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -14,12 +14,13 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "dev.vsuetschedule.app",
-      "versionCode": 6
+      "versionCode": 7
     },
     "plugins": [
       "expo-sqlite",
       "./plugins/withNetworkSecurityConfig",
       "./plugins/withNoForceDark",
+      "./plugins/withReleaseSigning",
       "expo-font",
       ["expo-image-picker", { "cameraPermission": false, "microphonePermission": false }]
     ]

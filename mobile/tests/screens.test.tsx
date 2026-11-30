@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
-import { Share, StyleSheet } from 'react-native';
+import { Linking, Share, StyleSheet } from 'react-native';
 import { themes } from '../src/features/common/theme';
 import { StoreProvider } from '../src/features/common/StoreContext';
 import { GroupPicker } from '../src/features/onboarding/GroupPicker';
@@ -67,6 +67,7 @@ describe('первый запуск', () => {
     expect(screen.queryByText(/Нет соединения|Не удалось собрать/)).toBeNull();
     expect(screen.queryByText(/^• /)).toBeNull();
     expect(screen.getByText('Отправить отчёт')).toBeTruthy();
+    expect(screen.getByText('Написать боту')).toBeTruthy();
   });
 
   it('сайт отвечает ошибкой: причина по файлам видна, как раньше', async () => {
@@ -281,12 +282,41 @@ describe('основное приложение', () => {
     expect(screen.queryByText(/UTC/)).toBeNull();
   });
 
+  it('«Настройки»: «Написать боту» открывает бота в Telegram', async () => {
+    await ready();
+    const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(undefined);
+    await render(ui(<SettingsScreen onChangeGroup={() => undefined} />));
+    await fireEvent.press(screen.getByText('Написать боту'));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('tg://resolve?domain=vsuet_pocket_bot'));
+    expect(open).toHaveBeenCalledTimes(1);
+    open.mockRestore();
+  });
+
+  it('«Настройки»: без Telegram бот открывается ссылкой в браузере', async () => {
+    await ready();
+    const open = jest.spyOn(Linking, 'openURL').mockRejectedValueOnce(new Error('no activity')).mockResolvedValue(undefined);
+    await render(ui(<SettingsScreen onChangeGroup={() => undefined} />));
+    await fireEvent.press(screen.getByText('Написать боту'));
+    await waitFor(() => expect(open).toHaveBeenLastCalledWith('https://t.me/vsuet_pocket_bot'));
+    expect(screen.queryByText(/Не получилось открыть/)).toBeNull();
+    open.mockRestore();
+  });
+
+  it('«Настройки»: если открыть нечем, приложение называет бота', async () => {
+    await ready();
+    const open = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no activity'));
+    await render(ui(<SettingsScreen onChangeGroup={() => undefined} />));
+    await fireEvent.press(screen.getByText('Написать боту'));
+    await waitFor(() => expect(screen.getByText('Не получилось открыть Telegram. Найдите в нём бота @vsuet_pocket_bot.')).toBeTruthy());
+    open.mockRestore();
+  });
+
   it('«Настройки»: простая карточка про ошибку отправляет отчёт разработчику', async () => {
     await ready();
     const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
     await render(ui(<SettingsScreen onChangeGroup={() => undefined} />));
-    expect(screen.getByText('Что-то не так с расписанием?')).toBeTruthy();
-    expect(screen.getByText('Отправьте отчёт разработчику, это поможет найти ошибку.')).toBeTruthy();
+    expect(screen.getByText('Нашли ошибку или есть идея?')).toBeTruthy();
+    expect(screen.getByText('Напишите боту приложения в Telegram. Если ошибка в расписании, нажмите «Отправить отчёт» и выберите этого бота.')).toBeTruthy();
     expect(screen.queryByText(/диагностик/i)).toBeNull();
     await fireEvent.press(screen.getByText('Отправить отчёт'));
     await waitFor(() => expect(share).toHaveBeenCalled());

@@ -17,7 +17,28 @@ npx expo prebuild --platform android --no-install
 npx expo run:android --variant release   # сборка и установка на эмулятор или телефон (нужны Android SDK и JDK)
 ```
 
-Каталог `android/` не хранится в репозитории: он создаётся командой `expo prebuild` из `app.json` и config plugin `plugins/withNetworkSecurityConfig.js`.
+Каталог `android/` не хранится в репозитории: он создаётся командой `expo prebuild` из `app.json` и config plugin из `plugins/`.
+
+### Подпись сборки для раздачи
+
+Один раз, самому, в обычном терминале (спросит пароль и покажет только «Готово»):
+
+```bash
+tools/release/create-key.sh
+```
+
+Скрипт создаёт `~/VsuetKeys/vsuet-release.p12` и записывает путь и пароль в `~/.gradle/gradle.properties`.
+**Копию ключа и пароль нужно хранить отдельно:** без них новая версия не установится поверх старой, людям
+придётся удалять приложение вместе с заметками и настройками.
+
+Пока ключ не настроен, release подписывается отладочным ключом без предупреждения. Перед раздачей проверить подпись,
+должно быть `CN=VSUET Pocket`:
+
+```bash
+"$ANDROID_HOME"/build-tools/*/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
+```
+
+Номер версии меняется в `app.json` (`version` и `android.versionCode`), после этого нужен `expo prebuild`.
 
 ## Устройство
 
@@ -27,7 +48,7 @@ npx expo run:android --variant release   # сборка и установка н
 | `src/storage` | интерфейс `Db`, `AppRepo` (постоянная app.db: настройки, файлы, журнал, диагностика), `DatasetManager` (база набора, две ячейки A/B) |
 | `src/domain` | даты, тип недели (календарь набора или ручная настройка), отбор занятий на день |
 | `src/state` | хранилище Zustand: фазы приложения, выбранная группа, синхронизация |
-| `src/features` | экраны: первый запуск, выбор группы, вкладки «День», «Неделя», «Карта», «Настройки» (там же кнопка отправки отчёта разработчику) |
+| `src/features` | экраны: первый запуск, выбор группы, вкладки «День», «Неделя», «Карта», «Настройки» (там же «Написать боту» (`telegram-bot/`) и «Отправить отчёт») |
 | `src/plan` | план корпуса: поиск мест, маршрут по этажам и лестницам (`docs/MAP_PROTOTYPE.md`); данные этажей в git не хранятся |
 | `src/config/appConfig.ts` | интервал проверки, тайм-ауты, повторы; реестр источников и семестр берутся из ядра |
 
