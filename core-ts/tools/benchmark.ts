@@ -1,4 +1,4 @@
-// Замер первоначальной загрузки на ЭТОМ компьютере: разбор восьми файлов, сборка набора, загрузка в SQLite.
+// Замер первоначальной загрузки на ЭТОМ компьютере: разбор всех подключённых файлов, сборка набора, загрузка в SQLite.
 // Цифры телефона будут другими (медленнее); замер на реальном Android-устройстве остаётся обязательным.
 // Запуск из core-ts:  npx tsc --outDir /tmp/core-bench --module commonjs --target es2020 --skipLibCheck --esModuleInterop src/index.ts tools/benchmark.ts && node /tmp/core-bench/tools/benchmark.js
 import { createHash } from 'node:crypto';
@@ -7,16 +7,16 @@ import { DatabaseSync } from 'node:sqlite';
 import { gzipSync } from 'node:zlib';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { AUTUMN_2026, buildDataset, contextFromPeriodStart, FuitsExcelParser, KNOWN_GAPS, ORGANIZATION_UNITS, ParserRegistry, SOURCES, SpoExcelParser, UNKNOWN_CONTEXT, ZaoExcelParser, type SourceImport } from '../src/index';
+import { AUTUMN_2026, buildDataset, contextFromPeriodStart, FuitsExcelParser, KNOWN_GAPS, ORGANIZATION_UNITS, ParserRegistry, SOURCES, SpoExcelParser, SpoProfExcelParser, UNKNOWN_CONTEXT, ZaoExcelParser, type SourceImport } from '../src/index';
 import { APP_DB_DDL, DATASET_DB_DDL, datasetInserts } from '../src/storage/schema';
 
 const FILES: Record<string, string> = {
   uits: 'uits.xlsx', itf: 'itf.xlsx', eht: 'eht.xlsx', tf: 'tf.xlsx', eiu: 'eiu.xlsx',
-  'fspo-1': 'fspo-1_kurs.xls', 'fspo-234': 'fspo-2-3-4_kurs.xls', 'zao-5': 'zao-5_kurs.xlsx',
+  'fspo-1': 'fspo-1_kurs.xls', 'fspo-234': 'fspo-2-3-4_kurs.xls', 'zao-5': 'zao-5_kurs.xlsx', 'zao-2m': 'zao-2_kurs_mag.xlsx', 'fspo-prof': 'fspo-raboch_prof.xls',
 };
 const dir = join(__dirname, '..', '..', 'fixtures', 'files');
 const sha256 = (s: string): string => createHash('sha256').update(s).digest('hex');
-const registry = new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new ZaoExcelParser()]);
+const registry = new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new SpoProfExcelParser(), new ZaoExcelParser()]);
 const ms = (t0: number): string => `${(performance.now() - t0).toFixed(0)} мс`;
 
 let totalBytes = 0;
@@ -36,7 +36,7 @@ const parseOnce = (): { imports: SourceImport[]; perFile: Array<[string, number,
 const cold = parseOnce(); // первый прогон включает «разогрев» JIT
 const warm = parseOnce();
 totalBytes = cold.perFile.reduce((n, f) => n + f[1], 0);
-console.log(`ИСХОДНЫЕ ФАЙЛЫ: 8 штук, ${(totalBytes / 1024).toFixed(0)} КБ`);
+console.log(`ИСХОДНЫЕ ФАЙЛЫ: ${SOURCES.length} штук, ${(totalBytes / 1024).toFixed(0)} КБ`);
 console.log('разбор, мс (первый прогон / повторный): ');
 cold.perFile.forEach((f, i) => console.log(`  ${f[0].padEnd(9)} ${(f[1] / 1024).toFixed(0).padStart(4)} КБ  ${f[2].toFixed(0).padStart(4)} / ${warm.perFile[i][2].toFixed(0).padStart(4)}   занятий ${f[3]}`));
 console.log(`  ВСЕГО  разбор: ${cold.perFile.reduce((n, f) => n + f[2], 0).toFixed(0)} мс (первый) / ${warm.perFile.reduce((n, f) => n + f[2], 0).toFixed(0)} мс (повторный)`);

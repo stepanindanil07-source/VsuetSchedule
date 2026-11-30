@@ -30,28 +30,28 @@ function modifiedTf(): Uint8Array {
 }
 
 describe('первая синхронизация', () => {
-  it('скачивает 8 файлов, разбирает, публикует набор версии 1 и сохраняет файлы', async () => {
+  it('скачивает 10 файлов, разбирает, публикует набор версии 1 и сохраняет файлы', async () => {
     env = await createEnv();
     const progress: string[] = [];
     const result = await env.service.run({ force: true, onProgress: (p) => progress.push(p.stage) });
 
     expect(result.outcome).toBe('PUBLISHED');
     expect(result.datasetVersion).toBe(1);
-    expect(result.sources).toHaveLength(8);
+    expect(result.sources).toHaveLength(10);
     expect(result.sources.every((s) => s.status === 'FETCHED')).toBe(true);
     expect(new Set(progress)).toEqual(new Set(['CHECKING', 'PARSING', 'BUILDING', 'SAVING']));
     expect(env.site.requests.every((r) => !r.conditional)).toBe(true);
-    expect(env.files.files.size).toBe(8);
+    expect(env.files.files.size).toBe(10);
 
     const info = await env.datasets.info();
     expect(info?.datasetVersion).toBe(1);
-    expect(info?.manifest.counts.groups).toBe(300);
-    expect(info?.manifest.counts.scheduleEntries).toBe(7285);
-    expect(info?.coverageComplete).toBe(false); // 7 файлов университета не подключены, и это честно отражено
+    expect(info?.manifest.counts.groups).toBe(316);
+    expect(info?.manifest.counts.scheduleEntries).toBe(7656);
+    expect(info?.coverageComplete).toBe(false); // 5 файлов университета не подключены, и это честно отражено
     expect(info?.calendarProvided).toBe(true);
 
     const metas = await env.app.listSourceMeta();
-    expect(metas).toHaveLength(8);
+    expect(metas).toHaveLength(10);
     expect(metas.every((m) => m.etag !== null && m.fileSha256 !== null && m.parserVersion !== null)).toBe(true);
     const history = await env.app.recentSyncs();
     expect(history[0]).toMatchObject({ outcome: 'PUBLISHED', datasetVersion: 1 });
@@ -102,7 +102,7 @@ describe('повторные проверки', () => {
     const result = await env.service.run({ force: true });
     expect(result.outcome).toBe('UP_TO_DATE');
     expect(result.datasetVersion).toBe(1);
-    expect(env.site.requests).toHaveLength(8);
+    expect(env.site.requests).toHaveLength(10);
     expect(env.site.requests.every((r) => r.conditional && r.result === '304')).toBe(true);
     expect((await env.datasets.info())?.datasetVersion).toBe(1);
   });
@@ -118,7 +118,7 @@ describe('повторные проверки', () => {
     env.clock.now = new Date(env.clock.now.getTime() + 7 * 60 * 60 * 1000);
     const result = await env.service.run();
     expect(result.skipped).toBe(false);
-    expect(env.site.requests).toHaveLength(8);
+    expect(env.site.requests).toHaveLength(10);
   });
 
   it('изменился один файл: качается только он, набор обновляется до версии 2', async () => {
@@ -127,7 +127,7 @@ describe('повторные проверки', () => {
     expect(result.outcome).toBe('PUBLISHED');
     expect(result.datasetVersion).toBe(2);
     expect(env.site.requests.filter((r) => r.result === '200')).toHaveLength(1);
-    expect(env.site.requests.filter((r) => r.result === '304')).toHaveLength(7);
+    expect(env.site.requests.filter((r) => r.result === '304')).toHaveLength(9);
     expect(result.sources.find((s) => s.sourceId === 'tf')?.changed).toBe(true);
     expect(result.sources.find((s) => s.sourceId === 'uits')?.changed).toBe(false);
     expect((await env.datasets.info())?.datasetVersion).toBe(2);
@@ -145,9 +145,37 @@ describe('повторные проверки', () => {
     const result = await env.service.run({ force: true });
     expect(result.outcome).toBe('UP_TO_DATE');
     expect(result.usedOfflineCopies).toBe(true);
-    expect(result.message).toContain('Сайт недоступен');
+    expect(result.message).toContain('Нет связи с сайтом вуза');
     expect((await env.datasets.info())?.datasetVersion).toBe(1);
     expect(await env.datasets.groups('uits', 1)).not.toHaveLength(0);
+  });
+
+  it('связи нет совсем: после первых файлов остальные не ждём, ответ приходит быстро', async () => {
+    env.site.allDown = true;
+    env.site.requests.length = 0;
+    const result = await env.service.run({ force: true });
+    // запрашиваются только три файла, загружавшиеся одновременно (каждый со своими попытками); прежде ждали все десять
+    expect(new Set(env.site.requests.map((r) => r.url)).size).toBe(3);
+    expect(result.unreachable).toBe(true);
+    expect(result.sources).toHaveLength(10);
+    expect(result.sources.every((s) => s.status === 'OFFLINE_CACHED')).toBe(true);
+  });
+
+  it('связи нет, а отказы приходят вразнобой: четвёртый файл не запрашивается, пока не отказали все первые', async () => {
+    env.site.allDown = true;
+    env.site.delayOf = (url) => (url === SOURCES[0].url ? 1 : 25);
+    env.site.requests.length = 0;
+    await env.service.run({ force: true });
+    expect(new Set(env.site.requests.map((r) => r.url)).size).toBe(3);
+  });
+
+  it('не отвечают отдельные файлы: остальные всё равно проверяются', async () => {
+    for (const source of SOURCES.slice(0, 2)) env.site.broken.set(source.url, 'NETWORK');
+    env.site.requests.length = 0;
+    const result = await env.service.run({ force: true });
+    expect(new Set(env.site.requests.map((r) => r.url)).size).toBe(10);
+    expect(result.unreachable).toBe(false);
+    expect(result.message).toContain('Сайт не ответил');
   });
 
   it('сайт вернул мусор вместо обновлённого файла: прежний файл и набор остаются', async () => {
@@ -195,7 +223,7 @@ describe('повторные проверки', () => {
   it('две одновременные синхронизации выполняются как одна', async () => {
     const [a, b] = await Promise.all([env.service.run({ force: true }), env.service.run({ force: true })]);
     expect(a).toBe(b);
-    expect(env.site.requests).toHaveLength(8);
+    expect(env.site.requests).toHaveLength(10);
   });
 });
 

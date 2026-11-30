@@ -114,7 +114,7 @@ function finish(points: Point[]): Route {
 }
 
 /** Убирает промежуточные точки на прямых участках. */
-function corners(path: Point[]): Point[] {
+export function corners(path: Point[]): Point[] {
   return path.filter((p, i) => {
     if (i === 0 || i === path.length - 1) return true;
     const [a, b] = [path[i - 1], path[i + 1]];
@@ -122,62 +122,140 @@ function corners(path: Point[]): Point[] {
   });
 }
 
+/** Начало или конец поиска: клетка одной из сеток. */
+export interface Port {
+  layer: number;
+  node: number;
+  /** Направление от двери в проход (как в grid.next); null, если подходить можно с любой стороны (лестница). */
+  heading: number | null;
+  /** Длина прямого отрезка от клетки до самой двери. */
+  stub: number;
+  /** Номер, по которому вызывающий узнаёт своё начало или цель. */
+  tag: number;
+}
+
+/** Переход между сетками (по лестнице). */
+export interface Jump {
+  from: { layer: number; node: number };
+  to: { layer: number; node: number };
+  cost: number;
+  tag: number;
+}
+
+export interface Found {
+  start: Port;
+  goal: Port;
+  /** Участки пути по порядку: клетки одной сетки и переход, которым участок кончается (null у последнего). */
+  pieces: Array<{ layer: number; cells: number[]; jump: number | null }>;
+}
+
+/** Направление «любое»: после лестницы поворот в любую сторону ничего не стоит. */
+const ANY = 4;
+
 /**
- * Дейкстра по клеткам от дверей начального места до дверей нужного помещения. Состояние это клетка и направление, с которого в неё
- * пришли, чтобы учитывать повороты. Линия состоит из прямого выхода от двери в проход, пути по клеткам и прямого захода к двери.
+ * Дейкстра по клеткам одной или нескольких сеток от любого из начал до ближайшей из целей. Состояние это клетка и направление, с
+ * которого в неё пришли, чтобы учитывать повороты.
  */
-function gridRoute(floor: PlanFloor, grid: Grid, from: PlanRoom | Spot, to: PlanRoom): Route | null {
-  const goals = new Map<number, Terminal[]>();
-  for (const goal of terminals(floor, grid, to)) goals.set(goal.node, [...(goals.get(goal.node) ?? []), goal]);
-  const starts = terminals(floor, grid, from);
-  if (starts.length === 0 || goals.size === 0) return null;
-  const best = new Float64Array(grid.points.length * 4).fill(Infinity);
-  const previous = new Int32Array(grid.points.length * 4).fill(-1);
+export function search(grids: readonly Grid[], starts: readonly Port[], goals: readonly Port[], jumps: readonly Jump[] = []): Found | null {
+  if (starts.length === 0 || goals.length === 0) return null;
+  const offsets: number[] = [];
+  let total = 0;
+  for (const grid of grids) {
+    offsets.push(total);
+    total += grid.points.length;
+  }
+  const global = (layer: number, node: number): number => offsets[layer] + node;
+  const group = <T>(items: readonly T[], key: (item: T) => number): Map<number, T[]> => {
+    const out = new Map<number, T[]>();
+    for (const item of items) out.set(key(item), [...(out.get(key(item)) ?? []), item]);
+    return out;
+  };
+  const ends = group(goals, (g) => global(g.layer, g.node));
+  const exits = group(jumps, (j) => global(j.from.layer, j.from.node));
+
+  const best = new Float64Array(total * 5).fill(Infinity);
+  const previous = new Int32Array(total * 5).fill(-1);
+  const via = new Int32Array(total * 5).fill(-1);
   const queue = new Queue();
-  const roots = new Map<number, Terminal>();
+  const roots = new Map<number, Port>();
   for (const start of starts) {
-    const state = start.node * 4 + start.heading;
-    const cost = dist(start.door, grid.points[start.node]);
-    if (cost < best[state]) {
-      best[state] = cost;
+    const state = global(start.layer, start.node) * 5 + (start.heading ?? ANY);
+    if (start.stub < best[state]) {
+      best[state] = start.stub;
       roots.set(state, start);
-      queue.push(cost, state);
+      queue.push(start.stub, state);
     }
   }
-  let found: { total: number; state: number; goal: Terminal } | null = null;
+  const relax = (target: number, value: number, from: number, jump: number): void => {
+    if (value >= best[target]) return;
+    best[target] = value;
+    previous[target] = from;
+    via[target] = jump;
+    queue.push(value, target);
+  };
+
+  let found: { total: number; state: number; goal: Port } | null = null;
   for (let item = queue.pop(); item !== undefined; item = queue.pop()) {
     const [cost, state] = item;
     if (found !== null && cost >= found.total) break;
     if (cost > best[state]) continue;
-    const node = Math.floor(state / 4);
-    const heading = state % 4;
-    for (const goal of goals.get(node) ?? []) {
+    const at = Math.floor(state / 5);
+    const heading = state % 5;
+    for (const goal of ends.get(at) ?? []) {
       // к двери подходят в направлении, обратном выходу из неё
-      const total: number = cost + dist(goal.door, grid.points[node]) + (heading === (goal.heading + 2) % 4 ? 0 : TURN_COST);
-      if (found === null || total < found.total) found = { total, state, goal };
+      const turn = goal.heading === null || heading === ANY || heading === (goal.heading + 2) % 4 ? 0 : TURN_COST;
+      const sum: number = cost + goal.stub + turn;
+      if (found === null || sum < found.total) found = { total: sum, state, goal };
     }
+    let layer = offsets.length - 1;
+    while (offsets[layer] > at) layer--;
+    const grid = grids[layer];
+    const node = at - offsets[layer];
     for (let direction = 0; direction < 4; direction++) {
       const neighbour = grid.next[node * 4 + direction];
       if (neighbour === -1) continue;
       const crowding = Math.max(0, (COMFORT - grid.gap[neighbour]) / COMFORT);
-      const value = cost + grid.cell * (1 + EDGE_COST * crowding) + (heading === direction ? 0 : TURN_COST);
-      const target = neighbour * 4 + direction;
-      if (value < best[target]) {
-        best[target] = value;
-        previous[target] = state;
-        queue.push(value, target);
-      }
+      const value = cost + grid.cell * (1 + EDGE_COST * crowding) + (heading === ANY || heading === direction ? 0 : TURN_COST);
+      relax(global(layer, neighbour) * 5 + direction, value, state, -1);
     }
+    for (const jump of exits.get(at) ?? []) relax(global(jump.to.layer, jump.to.node) * 5 + ANY, cost + jump.cost, state, jump.tag);
   }
   if (found === null) return null;
-  const path: Point[] = [];
-  let first = found.state;
-  for (let at = found.state; at !== -1; at = previous[at]) {
-    first = at;
-    path.push(grid.points[Math.floor(at / 4)]);
+
+  const chain: number[] = [];
+  for (let s = found.state; s !== -1; s = previous[s]) chain.push(s);
+  chain.reverse();
+  const pieces: Found['pieces'] = [];
+  for (const s of chain) {
+    const at = Math.floor(s / 5);
+    let layer = offsets.length - 1;
+    while (offsets[layer] > at) layer--;
+    if (pieces.length === 0 || via[s] !== -1) {
+      if (pieces.length > 0) pieces[pieces.length - 1].jump = via[s];
+      pieces.push({ layer, cells: [], jump: null });
+    }
+    pieces[pieces.length - 1].cells.push(at - offsets[layer]);
   }
-  path.reverse();
-  return finish(corners([roots.get(first)!.door, ...path, found.goal.door]));
+  return { start: roots.get(chain[0])!, goal: found.goal, pieces };
+}
+
+/** Начала или цели поиска для двери, найденной на этаже. */
+export const port = (grid: Grid, terminal: Terminal, layer: number, tag: number): Port => ({
+  layer,
+  node: terminal.node,
+  heading: terminal.heading,
+  stub: dist(terminal.door, grid.points[terminal.node]),
+  tag,
+});
+
+/** Путь по сетке одного этажа: прямой выход от двери в проход, путь по клеткам и прямой заход к двери. */
+function gridRoute(floor: PlanFloor, grid: Grid, from: PlanRoom | Spot, to: PlanRoom): Route | null {
+  const starts = terminals(floor, grid, from);
+  const goals = terminals(floor, grid, to);
+  const found = search([grid], starts.map((t, i) => port(grid, t, 0, i)), goals.map((t, i) => port(grid, t, 0, i)));
+  if (found === null) return null;
+  const cells = found.pieces[0].cells.map((node) => grid.points[node]);
+  return finish(corners([starts[found.start.tag].door, ...cells, goals[found.goal.tag].door]));
 }
 
 /** Расстояние от точки до границы многоугольника. */

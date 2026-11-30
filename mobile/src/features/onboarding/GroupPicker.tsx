@@ -1,16 +1,23 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { subgroupNumbers } from '../../domain/schedule';
 import type { GroupRow, UnitRow } from '../../storage/datasetRepo';
-import { Body, Button, Card, Segmented, Title } from '../common/components';
-import { useServices, useStoreApi } from '../common/StoreContext';
+import { Backing } from '../common/Backing';
+import { Body, Button, Card, Heading, Segmented, Title } from '../common/components';
+import { Screen } from '../common/Screen';
+import { Text } from '../common/text';
+import { useAppStore, useServices, useStoreApi } from '../common/StoreContext';
 import { useTheme } from '../common/theme';
+
+/** Подразделение, у которого подключены не все файлы курсов (core-ts/src/sources/registry.ts). */
+const PARTLY_CONNECTED = 'zao';
 
 /**
  * Выбор факультета, курса, группы и подгруппы. Данные читаются из локальной базы, интернет не нужен.
  * Курс «не определён» показывается отдельным пунктом: группа с неизвестным курсом не должна пропадать из выбора.
+ * При смене группы открывается на прежней с отмеченной подгруппой; «Готово» закреплено внизу, `bottomSpace` отступает от края экрана.
  */
-export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; initialGroupId?: string | null }) {
+export function GroupPicker({ onDone, initialGroupId, bottomSpace = 0 }: { onDone: () => void; initialGroupId?: string | null; bottomSpace?: number }) {
   const t = useTheme();
   const { datasets } = useServices();
   const store = useStoreApi();
@@ -24,18 +31,24 @@ export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; in
   const [subgroup, setSubgroup] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [unitsOpen, setUnitsOpen] = useState(true);
+  const saved = useAppStore((s) => s.subgroup);
+  const list = useRef<ComponentRef<typeof ScrollView>>(null);
+  // после нажатия на группу список докручивается до выбора подгруппы
+  const reveal = useRef(false);
 
   useEffect(() => {
     void datasets.units().then(setUnits);
   }, [datasets]);
 
-  // подсказка: открыть выбор на прежней группе
+  // открыть выбор на прежней группе
   useEffect(() => {
     if (!initialGroupId) return;
     void datasets.group(initialGroupId).then((g) => {
       if (g) {
         setUnitId(g.unitId);
         setCourse(g.course);
+        setGroup(g);
+        setUnitsOpen(false);
       }
     });
   }, [datasets, initialGroupId]);
@@ -51,13 +64,16 @@ export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; in
   }, [datasets, unitId, course]);
 
   useEffect(() => {
-    setSubgroup(null);
+    // у своей группы подгруппа уже известна, у другой выбирается заново
+    setSubgroup(group !== null && group.id === initialGroupId ? saved : null);
     if (group === null) {
       setSubgroups([]);
       return;
     }
     void datasets.entries(group.id).then((entries) => setSubgroups(subgroupNumbers(entries, group.subgroupCount)));
-  }, [datasets, group]);
+    // сохранённая подгруппа читается в момент выбора группы
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [datasets, group, initialGroupId]);
 
   if (units === null) return <ActivityIndicator style={{ marginTop: 40 }} />;
 
@@ -73,8 +89,22 @@ export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; in
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content} style={{ backgroundColor: t.background }} keyboardShouldPersistTaps="handled">
-      <Title>Выберите группу</Title>
+    <Screen margin>
+    <ScrollView
+      testID="picker-scroll"
+      ref={list}
+      style={styles.list}
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      onContentSizeChange={() => {
+        if (!reveal.current || subgroups.length === 0) return;
+        reveal.current = false;
+        list.current?.scrollToEnd({ animated: true });
+      }}
+    >
+      <Backing>
+        <Title>Выберите группу</Title>
+      </Backing>
 
       <Section title="Факультет">
         {units
@@ -97,7 +127,11 @@ export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; in
               }}
             />
           ))}
-        {!unitsOpen && <Body muted>Нажмите на факультет, чтобы выбрать другой.</Body>}
+        {!unitsOpen && (
+          <Backing>
+            <Body muted>Нажмите на факультет, чтобы выбрать другой.</Body>
+          </Backing>
+        )}
       </Section>
 
       {unitId !== null && (
@@ -107,6 +141,11 @@ export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; in
             value={course === undefined ? (undefined as unknown as number | null) : course}
             onChange={(c) => { setCourse(c); setGroup(null); }}
           />
+          {unitId === PARTLY_CONNECTED && (
+            <Backing>
+              <Body muted>Расписания остальных курсов пока не подключены, смотрите на сайте вуза.</Body>
+            </Backing>
+          )}
         </Section>
       )}
 
@@ -118,13 +157,20 @@ export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; in
                 key={g.id}
                 accessibilityRole="button"
                 accessibilityState={{ selected: group?.id === g.id }}
-                onPress={() => setGroup(g)}
-                style={[styles.groupChip, { backgroundColor: group?.id === g.id ? t.primary : t.card, borderColor: t.border }]}
+                onPress={() => {
+                  reveal.current = true;
+                  setGroup(g);
+                }}
+                style={[styles.groupChip, { borderRadius: t.radius.button, backgroundColor: group?.id === g.id ? t.primary : t.card, borderColor: t.border }]}
               >
-                <Text style={{ color: group?.id === g.id ? t.onPrimary : t.text, fontWeight: '600' }}>{g.name}</Text>
+                <Text style={{ color: group?.id === g.id ? t.onPrimary : t.text, fontWeight: '600', fontSize: 14 }}>{g.name}</Text>
               </Pressable>
             ))}
-            {groups.length === 0 && <Body muted>Групп нет</Body>}
+            {groups.length === 0 && (
+              <Backing>
+                <Body muted>Групп нет</Body>
+              </Backing>
+            )}
           </View>
         </Section>
       )}
@@ -132,20 +178,26 @@ export function GroupPicker({ onDone, initialGroupId }: { onDone: () => void; in
       {group !== null && subgroups.length > 0 && (
         <Section title="Подгруппа">
           <Segmented options={[{ label: 'Все', value: null as number | null }, ...subgroups.map((n) => ({ label: `${n}`, value: n as number | null }))]} value={subgroup} onChange={setSubgroup} />
-          <Body muted>В расписании группы есть занятия по подгруппам. «Все» покажет занятия всех подгрупп с пометкой.</Body>
+          <Backing>
+            <Body muted>В расписании группы есть занятия по подгруппам. «Все» покажет занятия всех подгрупп с пометкой.</Body>
+          </Backing>
         </Section>
       )}
 
-      <Button testID="save-group" label="Готово" onPress={() => void save()} disabled={group === null} busy={saving} />
     </ScrollView>
+    <View testID="picker-footer" style={[styles.footer, { paddingBottom: 12 + bottomSpace }]}>
+      <Button testID="save-group" label="Готово" onPress={() => void save()} disabled={group === null} busy={saving} />
+    </View>
+    </Screen>
   );
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  const t = useTheme();
   return (
     <View style={styles.section}>
-      <Text style={{ color: t.muted, fontSize: 13, fontWeight: '700', textTransform: 'uppercase' }}>{title}</Text>
+      <Backing>
+        <Heading>{title}</Heading>
+      </Backing>
       {children}
     </View>
   );
@@ -163,8 +215,10 @@ function Choice({ label, selected, onPress }: { label: string; selected: boolean
 }
 
 const styles = StyleSheet.create({
+  list: { flex: 1 },
   content: { padding: 16, gap: 18 },
+  footer: { paddingHorizontal: 16, paddingTop: 8 },
   section: { gap: 10 },
   groupGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  groupChip: { minHeight: 44, paddingHorizontal: 14, borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
+  groupChip: { minHeight: 44, paddingHorizontal: 14, borderWidth: StyleSheet.hairlineWidth, alignItems: 'center', justifyContent: 'center' },
 });

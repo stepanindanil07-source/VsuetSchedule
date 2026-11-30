@@ -132,6 +132,25 @@ export function buildGrid(floor: PlanFloor): Grid {
 /** Направления: вправо, вниз, влево, вверх (в том же порядке, что соседи в grid.next). */
 export const HEADINGS: readonly Point[] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 
+/** Ближайшая к точке проходимая клетка (для лестницы); −1, если рядом пола нет. */
+export function nearestCell(grid: Grid, at: Point, radius = 24): number {
+  let best = -1;
+  let bestDistance = radius;
+  const index = (v: number, base: number): number => Math.floor((v - base) / grid.cell);
+  for (let row = index(at[1] - radius, grid.origin[1]); row <= index(at[1] + radius, grid.origin[1]); row++) {
+    for (let column = index(at[0] - radius, grid.origin[0]); column <= index(at[0] + radius, grid.origin[0]); column++) {
+      const node = grid.at(column, row);
+      if (node === -1) continue;
+      const distance = Math.hypot(grid.points[node][0] - at[0], grid.points[node][1] - at[1]);
+      if (distance <= bestDistance) {
+        best = node;
+        bestDistance = distance;
+      }
+    }
+  }
+  return best;
+}
+
 export interface Terminal {
   /** Клетка в середине прохода напротив двери. */
   node: number;

@@ -1,5 +1,5 @@
-import { addDays, dayMonth, longDate, mondayOf, parseMinutes, todayIso, weekdayOf } from '../src/domain/dates';
-import { lessonsOn, nextLessonDay, phasesAt, subgroupNumbers, weekDates } from '../src/domain/schedule';
+import { addDays, dayMonth, longDate, mondayOf, parseMinutes, todayIso, updatedAt, weekdayOf } from '../src/domain/dates';
+import { datedOnly, daySummary, inRange, readableSubject, lessonsOn, nextLessonDay, phasesAt, scheduleRange, subgroupNumbers, weekDates } from '../src/domain/schedule';
 import { parseWeekOverride, resolveWeekType, type WeekOverride } from '../src/domain/weeks';
 import type { EntryRow } from '../src/storage/datasetRepo';
 
@@ -30,6 +30,10 @@ describe('даты', () => {
     expect(mondayOf('2026-11-23')).toBe('2026-11-23');
     expect(addDays('2026-12-31', 1)).toBe('2027-01-01');
     expect(addDays('2026-03-01', -1)).toBe('2026-02-28');
+  });
+  it('время обновления: по часам устройства, а не в UTC', () => {
+    expect(updatedAt(new Date(2026, 10, 28, 9, 5).toISOString())).toBe('28 ноября в 09:05');
+    expect(updatedAt(new Date(2027, 0, 1, 0, 30).toISOString())).toBe('1 января в 00:30');
   });
   it('форматирование и разбор времени', () => {
     expect(longDate('2026-11-23')).toBe('понедельник, 23 ноября');
@@ -134,5 +138,80 @@ describe('«сейчас» и «дальше»', () => {
     expect(weekDates('2026-11-26')[6]).toBe('2026-11-29');
     expect(subgroupNumbers([entry({ subgroupNumber: 3 }), entry({ subgroupNumber: 1 })], null)).toEqual([1, 2, 3]);
     expect(subgroupNumbers([entry({})], null)).toEqual([]);
+  });
+});
+
+describe('даты расписания', () => {
+  const term = { start: '2026-09-01', end: '2026-12-31' };
+
+  it('границы: семестр, продлённый до последнего занятия с датой', () => {
+    expect(scheduleRange(term, [entry({})])).toEqual(term);
+    expect(scheduleRange(term, [entry({ specificDate: '2026-12-10' })])).toEqual(term);
+    expect(scheduleRange(term, [entry({ specificDate: '2027-01-15' }), entry({ specificDate: '2026-12-10' })])).toEqual({ start: '2026-09-01', end: '2027-01-15' });
+    expect(['2026-08-31', '2026-09-01', '2026-12-31', '2027-01-01'].map((d) => inRange(d, term))).toEqual([false, true, true, false]);
+  });
+
+  it('еженедельные занятия идут только внутри семестра, занятия с датой по своей дате', () => {
+    const weekly = entry({ dayOfWeek: 5 });
+    const dated = entry({ dayOfWeek: 5, specificDate: '2027-01-15' });
+    expect(lessonsOn([weekly], '2026-12-25', 'NUMERATOR', null, term)).toHaveLength(1);
+    expect(lessonsOn([weekly], '2027-01-01', null, null, term)).toHaveLength(0);
+    expect(lessonsOn([weekly, dated], '2027-01-15', null, null, term).map((l) => l.entry)).toEqual([dated]);
+  });
+
+  it('ближайший день занятий не уходит за конец семестра', () => {
+    const weekly = entry({ dayOfWeek: 1 });
+    expect(nextLessonDay([weekly], '2026-12-25', () => null, null, 21, term)).toBe('2026-12-28');
+    expect(nextLessonDay([weekly], '2026-12-31', () => null, null, 21, term)).toBeNull();
+  });
+});
+
+describe('сводка дня для подсказки «Завтра»', () => {
+  const at = (...times: string[]) => times.map((startTime) => ({ entry: entry({ startTime }), weekUncertain: false }));
+  it('число пар по разным временам начала и время первой без лишнего нуля', () => {
+    expect(daySummary(at('08:00'))).toBe('1 пара, первая в 8:00');
+    expect(daySummary(at('09:45', '11:50', '11:50', '13:35'))).toBe('3 пары, первая в 9:45');
+    expect(daySummary(at('08:00', '09:45', '11:50', '13:35', '15:20'))).toBe('5 пар, первая в 8:00');
+  });
+});
+
+describe('подгруппы в одно время', () => {
+  // порядок шёл по названию предмета: то «2, 1», то «1, 2»
+  it('сначала первая, потом вторая', () => {
+    const at = (id: string, subject: string, subgroupNumber: number | null) => entry({ id, subject, subgroupNumber, dayOfWeek: 1, weekType: 'EVERY_WEEK', specificDate: null, startTime: '11:50', endTime: '13:25' });
+    const entries = [at('b', 'Алгебра', 2), at('a', 'Физика', 1), at('c', 'Химия', null)];
+    expect(lessonsOn(entries, '2026-11-23', 'NUMERATOR', null).map((l) => l.entry.id)).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('названия предметов колледжа', () => {
+  // в файлах СПО они набраны заглавными: читать тяжело
+  it.each([
+    ['ИНОСТРАННЫЙ ЯЗЫК В ПРОФЕССИОНАЛЬНОЙ ДЕЯТЕЛЬНОСТИ', 'Иностранный язык в профессиональной деятельности'],
+    ['БЖД', 'БЖД'],
+    ['ИСТОРИЯ РОССИИ', 'История России'],
+    ['ОСНОВЫ БЕЗОПАСНОСТИ И ЗАЩИТЫ РОДИНЫ', 'Основы безопасности и защиты Родины'],
+    ['МДК.01.02 РАЗРАБОТКА КОДА ИС КУЦОВ С.В.', 'МДК.01.02 Разработка кода ИС Куцов С.В.'],
+    ['МДК 04.01 ПРОИЗВОДСТВО РАБОТ', 'МДК 04.01 Производство работ'],
+    ['ПМ.05.01 ТЕХНОЛОГИЯ ВЫПОЛНЕНИЯ РАБОТ ПО ПРОФЕССИИ 16472 ПЕКАРЬ', 'ПМ.05.01 Технология выполнения работ по профессии 16472 пекарь'],
+    ['ПМ 03 МДК.03.01 ОРГАНИЗАЦИЯ ПРОЦЕССОВ ПРИГОТОВЛЕНИЯ и ПОДГОТОВКА', 'ПМ 03 МДК.03.01 Организация процессов приготовления и подготовка'],
+    ['Основы ФИНАНСОВОЙ ГРАМОТНОСТИ', 'Основы финансовой грамотности'],
+    ['МДК.02.01 Контроль качества продукции ДОЛМАТОВА О.И.', 'МДК.02.01 Контроль качества продукции Долматова О.И.'],
+    ['МДК.02.01 ОПТИМИЗАЦИЯ ВЕБ-ПРИЛОЖЕНИЙ , Ходяков ВА.', 'МДК.02.01 Оптимизация веб-приложений , Ходяков ВА.'],
+    ['МДК.01.02 Технология производства хлеба (Курсовая работа)', 'МДК.01.02 Технология производства хлеба (Курсовая работа)'],
+  ])('%s', (raw, shown) => {
+    expect(readableSubject('fspo/ИСП-256', raw)).toBe(shown);
+  });
+
+  it('у вузовских групп название остаётся как в файле', () => {
+    expect(readableSubject('uits/У-251', 'ИСТОРИЯ РОССИИ')).toBe('ИСТОРИЯ РОССИИ');
+  });
+});
+
+describe('расписание только по датам', () => {
+  it('когда у всех занятий есть дата; пустое расписание таким не считается', () => {
+    expect(datedOnly([entry({ specificDate: '2026-11-23' })])).toBe(true);
+    expect(datedOnly([entry({ specificDate: '2026-11-23' }), entry({ specificDate: null })])).toBe(false);
+    expect(datedOnly([])).toBe(false);
   });
 });

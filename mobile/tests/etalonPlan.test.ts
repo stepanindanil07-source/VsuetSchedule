@@ -1,4 +1,9 @@
-import { buildGrid, terminals } from '../src/plan/grid';
+import { ACTIVE_PLAN } from '../src/plan/activePlan';
+import { roomOptions } from '../src/plan/areas';
+import { buildIndex, searchPlaces } from '../src/plan/search';
+import { DEMO_PLAN } from '../src/plan/demoMainFloor1';
+import { buildGrid, nearestCell, terminals } from '../src/plan/grid';
+import { planTrip, type Endpoint } from '../src/plan/navigate';
 import { findRooms, pointInPolygon } from '../src/plan/rooms';
 import { buildGraph, routeBetween } from '../src/plan/routing';
 import type { PlanData, PlanFloor, PlanRoom, Point } from '../src/plan/types';
@@ -75,6 +80,14 @@ function faults(floor: PlanFloor, points: Point[]): string[] {
 }
 
 // describe.skip всё равно выполняет тело блока, поэтому при отсутствии файла блок не объявляется вовсе
+it('читальный зал назван без опечатки, и в рабочем плане, и в схематичном', () => {
+  for (const shown of [ACTIVE_PLAN, DEMO_PLAN]) {
+    const titles = shown.buildings.flatMap((b) => b.floors.flatMap((f) => f.rooms.map((r) => r.title ?? '')));
+    expect(titles).toContain('Читальный зал');
+    expect(titles.filter((t) => t.includes('Читательн'))).toEqual([]);
+  }
+});
+
 if (plan === null) {
   it.skip('планов этажей нет (в git не хранятся): проверки пропущены', () => undefined);
 } else describe('планы этажей главного корпуса', () => {
@@ -95,11 +108,12 @@ if (plan === null) {
   it('связность по этажам та, что согласована: раздельные части только там, где прохода нет', () => {
     const summary = Object.fromEntries(building.floors.map((f) => [f.level, parts(f)]));
     const sizes = Object.fromEntries(Object.entries(summary).map(([level, list]) => [level, list.map((p) => p.length)]));
-    expect(sizes).toEqual({ '-1': [13, 11, 3], '1': [64, 26], '2': [87, 3, 1], '3': [53, 16, 1], '4': [49], '5': [6] });
+    expect(sizes).toEqual({ '-1': [13, 11, 3], '1': [64, 26], '2': [87, 3, 1], '3': [53, 16, 2], '4': [49], '5': [6] });
     // 2 этаж: к 21, 20 и 22 ведёт одна лестница, к 19 другая
     expect([...summary['2'][1]].sort()).toEqual(['20', '21', '22']);
     expect(summary['2'][2]).toEqual(['19']);
-    expect(summary['3'][2]).toEqual(['Музей']);
+    // площадка лестницы у музея: с неё вход в музей и во вторую аудиторию 9
+    expect([...summary['3'][2]].sort()).toEqual(['9', 'Музей']);
   });
 
   it('у каждого названного помещения есть согласованная дверь, и к каждой двери есть проход', () => {
@@ -177,6 +191,83 @@ if (plan === null) {
       expect(route).not.toBeNull();
       expect(faults(f, route!.points)).toEqual([]);
     }
+  });
+
+  describe('маршрут по этажам', () => {
+    const near = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const place = (level: number, wanted: string): Endpoint => ({ floor: floor(level), room: floor(level).rooms.find((r) => r.ref === wanted || r.title === wanted)! });
+    const entrance = (): Endpoint => ({ floor: floor(1), entrance: floor(1).entrances![0] });
+    const legs = (from: Endpoint, to: Endpoint) => planTrip(building, [from], [to])!.legs.map((l) => (l.end.kind === 'stair' ? `${l.floor.level}:${l.end.stair.id}→${l.end.to.level}` : `${l.floor.level}:финиш`));
+
+    it('номера с «и» из расписания ведут в одно помещение своей части корпуса, и туда есть путь от входа', () => {
+      const whole = ACTIVE_PLAN.buildings[0];
+      for (const n of [1, 2, 3, 4, 9, 10, 11, 12, 17, 19, 20]) {
+        const hits = findRooms(ACTIVE_PLAN, `${n}и`);
+        expect([n, hits.length, hits[0]?.wing !== undefined]).toEqual([n, 1, true]);
+        const trip = planTrip(whole, [{ floor: whole.floors.find((f) => f.level === 1)!, entrance: whole.floors.find((f) => f.level === 1)!.entrances![0] }], [{ floor: hits[0].floor, room: hits[0].room }]);
+        expect(trip?.legs.length).toBeGreaterThan(0);
+      }
+    });
+
+    it('вторая аудитория 9 стоит на 3 этаже: по философии вероятна она, по «9и» только крыло у библиотеки', () => {
+      const whole = ACTIVE_PLAN.buildings[0];
+      const places = findRooms(ACTIVE_PLAN, '9').map((h) => ({ floor: h.floor, room: h.room }));
+      expect(places.map((p) => p.floor.level).sort()).toEqual([-1, 3]);
+      const [likely] = roomOptions(whole, places, 'Философия')!;
+      expect([likely.places[0].floor.level, likely.reason]).toEqual([3, 'по предмету «Философия»']);
+      expect(findRooms(ACTIVE_PLAN, '9и').map((h) => h.floor.level)).toEqual([-1]);
+      const first = whole.floors.find((f) => f.level === 2)!;
+      const trip = planTrip(whole, [{ floor: first, entrance: first.entrances![0] }], [likely.places[0]]);
+      expect(trip?.legs.at(-1)?.floor.level).toBe(3);
+    });
+
+    it('номера через дефис из расписания не совпадают ни с одним помещением и в поиске не находятся', () => {
+      const index = buildIndex(ACTIVE_PLAN.buildings[0]);
+      for (const ref of ['5-22', '5-25', '5-37', '5-40', '6-04', '6-13', '6-13а', '6-31', '6-33', '6-42']) {
+        expect([ref, findRooms(ACTIVE_PLAN, ref).length, searchPlaces(index, ref).length]).toEqual([ref, 0, 0]);
+      }
+    });
+
+    it('каждый значок лестницы входит ровно в одну остановку, и рядом с остановкой есть пол', () => {
+      const wrong = building.floors.flatMap((f) => {
+        const grid = buildGrid(f);
+        return f.stairs.flatMap((icon) => {
+          const stops = building.stairs!.flatMap((s) => s.stops.filter((stop) => stop.level === f.level && near(stop.at, icon) <= 3));
+          return stops.length === 1 && nearestCell(grid, stops[0].at) !== -1 ? [] : [`${f.level}: значок ${icon.join(',')} остановок ${stops.length}`];
+        });
+      });
+      expect(wrong).toEqual([]);
+      expect(building.stairs!.flatMap((s) => s.stops).length).toBe(building.floors.reduce((n, f) => n + f.stairs.length, 0));
+    });
+
+    it.each([-1, 1, 2, 3, 4, 5])('от входа достижимо каждое названное помещение этажа %i, этапы идут по проходам от лестницы к лестнице', (level) => {
+      const bad: string[] = [];
+      for (const room of named(floor(level))) {
+        const trip = planTrip(building, [entrance()], [{ floor: floor(level), room }]);
+        if (trip === null || trip.legs.length === 0) {
+          bad.push(`${name(room)}: нет пути`);
+          continue;
+        }
+        trip.legs.forEach((leg, i) => {
+          const found = faults(leg.floor, leg.points);
+          if (found.length > 0) bad.push(`${name(room)}, этап ${i + 1}: ${found.join(', ')}`);
+          const end = leg.points[leg.points.length - 1];
+          if (leg.end.kind === 'stair') {
+            const next = trip.legs[i + 1];
+            const from = leg.end.stair.stops.find((s) => s.level === leg.floor.level)!;
+            const to = leg.end.stair.stops.find((s) => s.level === next.floor.level)!;
+            if (near(end, from.at) > 12 || near(next.points[0], to.at) > 12) bad.push(`${name(room)}, этап ${i + 1}: не у лестницы ${leg.end.stair.id}`);
+          } else if (!atDoor(end, room)) bad.push(`${name(room)}: конец не у двери`);
+        });
+      }
+      expect(bad).toEqual([]);
+    });
+
+    it('лестницы по словам владельца: Л1 мимо 3 этажа, косой марш в столовую, СВ корпус 1 этажа через 2-й', () => {
+      expect(legs(place(1, '101'), place(5, '405'))).toEqual(['1:Л1→5', '5:финиш']);
+      expect(legs(place(1, 'Читальный зал'), place(-1, 'Столовая'))).toEqual(['1:Л12-подвал→-1', '-1:финиш']);
+      expect(legs(entrance(), place(1, '019')).map((l) => l.split(':')[0])).toEqual(['1', '2', '1']);
+    });
   });
 
   it('значки лестниц не заходят на названные помещения и стены', () => {

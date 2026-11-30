@@ -15,7 +15,7 @@ import {
 } from '@core';
 import type { AppRepo, SourceMeta, SyncOutcome } from '../storage/appRepo';
 import type { DatasetManager } from '../storage/datasetRepo';
-import { looksLikeExcel, PermanentFetchError, withRetries, type Fetcher } from './http';
+import { looksLikeExcel, NoConnectionError, PermanentFetchError, withRetries, type Fetcher } from './http';
 import type { FileCache } from './fileCache';
 
 /**
@@ -91,6 +91,8 @@ export type SyncResult = {
   problems: BuildProblem[];
   /** Хотя бы один файл взят из сохранённой копии, потому что сайт недоступен. */
   usedOfflineCopies: boolean;
+  /** Сайт не ответил ни на один запрос: связи нет. */
+  unreachable?: boolean;
   /** Сети не касались: недавняя проверка. */
   skipped: boolean;
   /** Сколько миллисекунд заняли этапы (загрузка и проверка, разбор, сборка и сохранение). */
@@ -112,6 +114,14 @@ interface Acquired {
   fresh: { etag: string | null; lastModified: string | null } | null;
   status: SourceStatus;
   message: string | null;
+}
+
+/** Что известно о связи по ходу одной проверки. */
+interface Link {
+  /** Сайт хоть раз ответил (даже ошибкой). */
+  answered: boolean;
+  /** Сколько файлов не дождались ответа. */
+  silent: number;
 }
 
 export class SyncService {
@@ -167,14 +177,21 @@ export class SyncService {
     // 1. Проверка и загрузка (сеть)
     let checked = 0;
     progress({ stage: 'CHECKING', completed: 0, total: enabled.length });
-    const acquired = await mapPool(enabled, config.concurrency, async (source) => {
-      const a = await this.acquire(source);
-      progress({ stage: 'CHECKING', completed: ++checked, total: enabled.length, sourceName: source.name });
-      return a;
-    });
+    const link: Link = { answered: false, silent: 0 };
+    const fetchAll = (sources: readonly ScheduleSource[]): Promise<Acquired[]> =>
+      mapPool(sources, config.concurrency, async (source) => {
+        const a = await this.acquire(source, link);
+        progress({ stage: 'CHECKING', completed: ++checked, total: enabled.length, sourceName: source.name });
+        return a;
+      });
+    // первые загрузки это проверка связи: остальные начинаются, когда по всем первым есть ответ или отказ
+    const first = await fetchAll(enabled.slice(0, config.concurrency));
+    const acquired = [...first, ...(await fetchAll(enabled.slice(config.concurrency)))];
     this.marks.downloaded = clock();
     const contacted = acquired.some((a) => a.status === 'FETCHED' || a.status === 'NOT_MODIFIED');
     const usedOffline = acquired.some((a) => a.status === 'OFFLINE_CACHED');
+    const unreachable = !link.answered && link.silent > 0;
+    const offlineMessage = unreachable ? 'Нет связи с сайтом вуза: проверьте интернет. Показано сохранённое расписание' : 'Сайт не ответил: проверьте интернет. Показано сохранённое расписание';
 
     // 2. Что изменилось относительно набора в базе
     const previous = await datasets.info();
@@ -206,10 +223,11 @@ export class SyncService {
       return {
         outcome: 'UP_TO_DATE',
         datasetVersion: previous.datasetVersion,
-        message: usedOffline ? 'Сайт недоступен, показано сохранённое расписание' : 'Расписание актуально',
+        message: usedOffline ? offlineMessage : 'Расписание актуально',
         sources: reports,
         problems: [],
         usedOfflineCopies: usedOffline,
+        unreachable,
         skipped: false,
         timings: null,
       };
@@ -268,10 +286,10 @@ export class SyncService {
 
     if (outcome.status === 'PUBLISHED') {
       const v = outcome.dataset.manifest.datasetVersion;
-      return { outcome: 'PUBLISHED', datasetVersion: v, message: v === 1 ? 'Расписание загружено' : `Расписание обновлено (версия ${v})`, sources: reports, problems: outcome.dataset.manifest.warnings, usedOfflineCopies: usedOffline, skipped: false, timings: null };
+      return { outcome: 'PUBLISHED', datasetVersion: v, message: v === 1 ? 'Расписание загружено' : `Расписание обновлено (версия ${v})`, sources: reports, problems: outcome.dataset.manifest.warnings, usedOfflineCopies: usedOffline, unreachable, skipped: false, timings: null };
     }
     if (outcome.status === 'UNCHANGED') {
-      return { outcome: 'UNCHANGED', datasetVersion: outcome.datasetVersion, message: 'Файлы изменились, но расписание осталось прежним', sources: reports, problems: outcome.warnings, usedOfflineCopies: usedOffline, skipped: false, timings: null };
+      return { outcome: 'UNCHANGED', datasetVersion: outcome.datasetVersion, message: 'Файлы изменились, но расписание осталось прежним', sources: reports, problems: outcome.warnings, usedOfflineCopies: usedOffline, unreachable, skipped: false, timings: null };
     }
     const kept = outcome.keptDatasetVersion;
     return {
@@ -281,17 +299,22 @@ export class SyncService {
       sources: reports,
       problems: outcome.reasons,
       usedOfflineCopies: usedOffline,
+      unreachable,
       skipped: false,
       timings: null,
     };
   }
 
-  /** Берёт файл с сайта (условный запрос) или из сохранённой копии. */
-  private async acquire(source: ScheduleSource): Promise<Acquired> {
+  /**
+   * Берёт файл с сайта (условный запрос) или из сохранённой копии. Если все одновременные первые загрузки не дождались ответа и сайт
+   * ни разу не отозвался, связи нет: остальные файлы сразу берутся из копий, а не ждут по три попытки каждый.
+   */
+  private async acquire(source: ScheduleSource, link: Link): Promise<Acquired> {
     const { app, files, fetcher, config } = this.deps;
     const meta = await app.getSourceMeta(source.id);
     const cached = await files.read(source.id);
     try {
+      if (!link.answered && link.silent >= config.concurrency) throw new NoConnectionError('Нет соединения с сайтом');
       const result = await withRetries(
         () =>
           fetcher({
@@ -302,6 +325,7 @@ export class SyncService {
           }),
         { attempts: config.attempts, baseDelayMs: config.retryBaseDelayMs, sleep: this.deps.sleep },
       );
+      link.answered = true;
       if (result.status === 'NOT_MODIFIED') {
         if (cached === null) throw new PermanentFetchError('Сайт ответил «не изменялось», но сохранённой копии нет');
         return { source, bytes: cached, fresh: null, status: 'NOT_MODIFIED', message: null };
@@ -309,6 +333,8 @@ export class SyncService {
       if (!looksLikeExcel(result.bytes, source.format)) throw new PermanentFetchError('Сайт вернул не файл Excel (возможно, страницу с ошибкой)');
       return { source, bytes: result.bytes, fresh: { etag: result.etag, lastModified: result.lastModified }, status: 'FETCHED', message: null };
     } catch (error) {
+      if (error instanceof NoConnectionError) link.silent += 1;
+      else link.answered = true;
       const reason = (error as Error).message;
       if (cached !== null) return { source, bytes: cached, fresh: null, status: 'OFFLINE_CACHED', message: `${reason}; используется сохранённая копия` };
       return { source, bytes: null, fresh: null, status: 'FAILED', message: reason };

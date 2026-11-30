@@ -53,6 +53,44 @@ export interface EntryRow {
   originalText: string | null;
 }
 
+const ENTRY_COLUMNS = ['id', 'group_id', 'subject', 'lesson_type', 'raw_lesson_type', 'teacher', 'classroom', 'day_of_week', 'specific_date', 'start_time', 'end_time', 'week_type', 'subgroup_number', 'source_id', 'original_text'];
+
+interface EntryDbRow {
+  id: string;
+  group_id: string;
+  subject: string;
+  lesson_type: string;
+  raw_lesson_type: string | null;
+  teacher: string | null;
+  classroom: string | null;
+  day_of_week: number;
+  specific_date: string | null;
+  start_time: string;
+  end_time: string;
+  week_type: string;
+  subgroup_number: number | null;
+  source_id: string;
+  original_text: string | null;
+}
+
+const toEntry = (r: EntryDbRow): EntryRow => ({
+  id: r.id,
+  groupId: r.group_id,
+  subject: r.subject,
+  lessonType: r.lesson_type,
+  rawLessonType: r.raw_lesson_type,
+  teacher: r.teacher,
+  classroom: r.classroom,
+  dayOfWeek: r.day_of_week,
+  specificDate: r.specific_date,
+  startTime: r.start_time,
+  endTime: r.end_time,
+  weekType: r.week_type,
+  subgroupNumber: r.subgroup_number,
+  sourceId: r.source_id,
+  originalText: r.original_text,
+});
+
 export class DatasetStoreError extends Error {}
 
 export class DatasetManager {
@@ -216,44 +254,19 @@ export class DatasetManager {
   async entries(groupId: string): Promise<EntryRow[]> {
     const db = await this.db();
     if (db === null) return [];
-    const rows = await db.all<{
-      id: string;
-      group_id: string;
-      subject: string;
-      lesson_type: string;
-      raw_lesson_type: string | null;
-      teacher: string | null;
-      classroom: string | null;
-      day_of_week: number;
-      specific_date: string | null;
-      start_time: string;
-      end_time: string;
-      week_type: string;
-      subgroup_number: number | null;
-      source_id: string;
-      original_text: string | null;
-    }>(
-      `SELECT id, group_id, subject, lesson_type, raw_lesson_type, teacher, classroom, day_of_week, specific_date, start_time, end_time, week_type, subgroup_number, source_id, original_text
-       FROM schedule_entries WHERE group_id = ? ORDER BY day_of_week, start_time, subject`,
-      [groupId],
+    const rows = await db.all<EntryDbRow>(`SELECT ${ENTRY_COLUMNS.join(', ')} FROM schedule_entries WHERE group_id = ? ORDER BY day_of_week, start_time, subject`, [groupId]);
+    return rows.map(toEntry);
+  }
+
+  /** Занятия всех групп, где назван преподаватель, с названием группы: из них собираются расписания преподавателей (src/domain). */
+  async entriesWithGroups(): Promise<Array<EntryRow & { groupName: string }>> {
+    const db = await this.db();
+    if (db === null) return [];
+    const rows = await db.all<EntryDbRow & { group_name: string }>(
+      `SELECT ${ENTRY_COLUMNS.map((c) => `e.${c}`).join(', ')}, g.name AS group_name
+       FROM schedule_entries e JOIN study_groups g ON g.id = e.group_id WHERE e.teacher IS NOT NULL ORDER BY e.day_of_week, e.start_time, e.subject, g.name`,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      groupId: r.group_id,
-      subject: r.subject,
-      lessonType: r.lesson_type,
-      rawLessonType: r.raw_lesson_type,
-      teacher: r.teacher,
-      classroom: r.classroom,
-      dayOfWeek: r.day_of_week,
-      specificDate: r.specific_date,
-      startTime: r.start_time,
-      endTime: r.end_time,
-      weekType: r.week_type,
-      subgroupNumber: r.subgroup_number,
-      sourceId: r.source_id,
-      originalText: r.original_text,
-    }));
+    return rows.map((r) => ({ ...toEntry(r), groupName: r.group_name }));
   }
 
   async calendarWeeks(): Promise<CalendarWeek[]> {

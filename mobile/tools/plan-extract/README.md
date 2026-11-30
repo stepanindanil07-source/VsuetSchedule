@@ -27,7 +27,9 @@
 Приложение показывает только согласованные этажи из `src/plan/etalon/mainBuilding.ts` (экспорт `BUILDING_PLAN`), а не рабочие файлы из `generated/`.
 Новые правки: собрать в `generated/`, согласовать картинку, затем перенести все этажи одной командой и прогнать `npx jest tests/etalonPlan.test.ts`:
 
-`python3 to_app.py ../../src/plan/etalon/mainBuilding.ts context.json floorM1.json floor1.json …`
+`python3 to_app.py ../../src/plan/etalon/mainBuilding.ts context.json stairs.json floorM1.json floor1.json …`
+
+`stairs.json` задаёт, между какими этажами и точками можно перейти по лестницам: по нему приложение строит маршрут между этажами.
 
 Проходимые клетки в приложение не переносятся: маршрут строится по нарисованной геометрии (`src/plan/grid.ts`). Прежний эталон одного этажа
 (`etalon/mainFloor1.ts`) сохранён как есть. Каталоги `generated/` и `etalon/` в `.gitignore`, пока репозиторий публичный.

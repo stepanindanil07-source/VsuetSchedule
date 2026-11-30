@@ -11,7 +11,7 @@ import { SpoCellTextParser } from './cellText';
  * - группы бывают в 1, 2 или 4 столбца, многие занятия общие для нескольких групп;
  * - `2-3-4_kurs.xls` не называет семестр: источник должен быть привязан к периоду приложением.
  */
-const SPO_FORMAT: GridFormat = {
+export const SPO_FORMAT: GridFormat = {
   lessonTextParser: new SpoCellTextParser(),
   /** «ИСП -255» и «ИСП-255» это одна группа. */
   normalizeGroupCode: (raw) => collapseSpaces(raw).trim().replace(/\s*-\s*/g, '-'),

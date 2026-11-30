@@ -38,3 +38,13 @@ build/
 
 ### Node (core-ts) ###
 node_modules/
+
+# пересказы документов вуза: до согласия вуза не публиковать
+docs/private/
+docs/superpowers/specs/2026-11-29-documents-design.md
+docs/superpowers/mockups/2026-11-29-documents.*
+# проверки настоящего пакета документов цитируют тексты вуза
+mobile/tests/private/
+
+### macOS ###
+.DS_Store

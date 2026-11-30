@@ -1,0 +1,48 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#fff;font-family:Roboto,-apple-system,"Helvetica Neue",Arial,sans-serif;color:#16181D;padding:20px;width:1240px}
+.wrap{display:flex;gap:20px;align-items:flex-start}
+section{width:386px}
+h2{font-size:18px;margin:0 0 10px 4px}
+.phone{background:#F3F4F8;border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:10px}
+.card{background:#FFFFFF;border:1px solid #E1E4EA;border-radius:14px;padding:13px;position:relative}
+.card.now{border:2px solid #2F5BEA;padding:12px}
+.card.past{opacity:.55}
+.row{display:flex;gap:14px}
+.time{width:52px;display:flex;flex-direction:column;gap:2px}
+.time b{font-size:17px}
+.time span{font-size:14px;color:#374151;font-weight:500}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px}
+.now > .now,.main .now,.card > .now{border:0;padding:0}
+div.now:not(.card){font-size:11px;font-weight:700;color:#2F5BEA;letter-spacing:.3px}
+.subj{font-size:16px;font-weight:600;line-height:21px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:12px;font-weight:600;border-radius:6px;padding:3px 8px;white-space:nowrap}
+.chip.line{color:#374151;border:1px solid #D5D9E2;padding:2px 7px;font-weight:500}
+.place{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:14px}
+.link{color:#2F5BEA;font-size:13px;font-weight:600;white-space:nowrap}
+.b .card.bar{padding-left:17px;overflow:hidden}
+.b .card.bar.now{padding-left:16px}
+.b .card i{position:absolute;left:0;top:0;bottom:0;width:5px}
+.meta{display:flex;align-items:center;gap:6px;font-size:12.5px}
+.kind{font-weight:700}
+.dot,.plain{color:#5B6270}
+.week{margin-left:auto;font-size:11.5px;color:#374151;background:#EEF0F4;border-radius:6px;padding:2px 7px}
+.c .card{display:flex;flex-direction:column;gap:7px}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.range{font-size:15px;color:#374151;white-space:nowrap}
+.range b{font-size:17px;color:#16181D}
+.head .chips{justify-content:flex-end;flex-wrap:nowrap}
+</style></head><body><div class="wrap"><section class="a"><h2>А. Метки под названием</h2><div class="phone"><div class="card past"><div class="row"><div class="time"><b>08:00</b><span>09:35</span></div>
+<div class="main"><div class="subj">Базы данных</div><div class="chips"><span class="chip" style="color:#2447B8;background:#E8EEFF">Лекция</span></div><div class="place"><span>ФСПО · Паринов Д.Б.</span></div></div></div></div><div class="card now"><div class="row"><div class="time"><b>09:45</b><span>11:20</span></div>
+<div class="main"><div class="now">СЕЙЧАС ИДЁТ</div><div class="subj">Информационные технологии в профессиональной деятельности</div><div class="chips"><span class="chip" style="color:#0F6B45;background:#E3F5EC">Практика</span><span class="chip line">числитель</span></div><div class="place"><span>138 ВГУИТ · Ходяков В.А.</span><span class="link">На карте ›</span></div></div></div></div><div class="card "><div class="row"><div class="time"><b>11:50</b><span>13:25</span></div>
+<div class="main"><div class="subj">Теоретическая механика</div><div class="chips"><span class="chip" style="color:#2447B8;background:#E8EEFF">Лекция</span><span class="chip line">знаменатель</span></div><div class="place"><span>329 · Давыдов О.Ю.</span><span class="link">На карте ›</span></div></div></div></div><div class="card "><div class="row"><div class="time"><b>13:35</b><span>15:10</span></div>
+<div class="main"><div class="subj">Микробиологическая безопасность биотехнологии</div><div class="chips"><span class="chip" style="color:#8A4B00;background:#FDF0DC">Лабораторная</span><span class="chip line">1 подгруппа</span></div><div class="place"><span>418 · Мальцева О.Ю.</span><span class="link">На карте ›</span></div></div></div></div></div></section><section class="b"><h2>Б. Цветная полоса слева</h2><div class="phone"><div class="card bar past"><i style="background:#2F5BEA"></i><div class="row"><div class="time"><b>08:00</b><span>09:35</span></div>
+<div class="main"><div class="meta"><span class="kind" style="color:#2447B8">Лекция</span></div><div class="subj">Базы данных</div><div class="place"><span>ФСПО · Паринов Д.Б.</span></div></div></div></div><div class="card bar now"><i style="background:#17935F"></i><div class="row"><div class="time"><b>09:45</b><span>11:20</span></div>
+<div class="main"><div class="now">СЕЙЧАС ИДЁТ</div><div class="meta"><span class="kind" style="color:#0F6B45">Практика</span><span class="week">числитель</span></div><div class="subj">Информационные технологии в профессиональной деятельности</div><div class="place"><span>138 ВГУИТ · Ходяков В.А.</span><span class="link">На карте ›</span></div></div></div></div><div class="card bar "><i style="background:#2F5BEA"></i><div class="row"><div class="time"><b>11:50</b><span>13:25</span></div>
+<div class="main"><div class="meta"><span class="kind" style="color:#2447B8">Лекция</span><span class="week">знаменатель</span></div><div class="subj">Теоретическая механика</div><div class="place"><span>329 · Давыдов О.Ю.</span><span class="link">На карте ›</span></div></div></div></div><div class="card bar "><i style="background:#D9860B"></i><div class="row"><div class="time"><b>13:35</b><span>15:10</span></div>
+<div class="main"><div class="meta"><span class="kind" style="color:#8A4B00">Лабораторная</span><span class="dot">·</span><span class="plain">1 подгруппа</span></div><div class="subj">Микробиологическая безопасность биотехнологии</div><div class="place"><span>418 · Мальцева О.Ю.</span><span class="link">На карте ›</span></div></div></div></div></div></section><section class="c"><h2>В. Время сверху</h2><div class="phone"><div class="card past"><div class="head"><span class="range"><b>08:00</b> – 09:35</span><span class="chips"><span class="chip" style="color:#2447B8;background:#E8EEFF">Лекция</span></span></div>
+<div class="subj">Базы данных</div><div class="place"><span>ФСПО · Паринов Д.Б.</span></div></div><div class="card now"><div class="now">СЕЙЧАС ИДЁТ</div><div class="head"><span class="range"><b>09:45</b> – 11:20</span><span class="chips"><span class="chip line">числитель</span><span class="chip" style="color:#0F6B45;background:#E3F5EC">Практика</span></span></div>
+<div class="subj">Информационные технологии в профессиональной деятельности</div><div class="place"><span>138 ВГУИТ · Ходяков В.А.</span><span class="link">На карте ›</span></div></div><div class="card "><div class="head"><span class="range"><b>11:50</b> – 13:25</span><span class="chips"><span class="chip line">знаменатель</span><span class="chip" style="color:#2447B8;background:#E8EEFF">Лекция</span></span></div>
+<div class="subj">Теоретическая механика</div><div class="place"><span>329 · Давыдов О.Ю.</span><span class="link">На карте ›</span></div></div><div class="card "><div class="head"><span class="range"><b>13:35</b> – 15:10</span><span class="chips"><span class="chip line">1 подгруппа</span><span class="chip" style="color:#8A4B00;background:#FDF0DC">Лабораторная</span></span></div>
+<div class="subj">Микробиологическая безопасность биотехнологии</div><div class="place"><span>418 · Мальцева О.Ю.</span><span class="link">На карте ›</span></div></div></div></section></div></body></html>

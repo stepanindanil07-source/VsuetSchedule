@@ -1,6 +1,6 @@
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { FuitsExcelParser, ParserRegistry, SpoExcelParser, ZaoExcelParser } from '@core';
+import { FuitsExcelParser, ParserRegistry, SpoExcelParser, SpoProfExcelParser, ZaoExcelParser } from '@core';
 
 /** SHA-256 текста (для контрольной суммы набора). Без node:crypto и TextEncoder: в Hermes их может не быть. */
 export const sha256Text = (text: string): string => bytesToHex(sha256(utf8ToBytes(text)));
@@ -10,5 +10,5 @@ export const sha256Bytes = (bytes: Uint8Array): string => bytesToHex(sha256(byte
 
 /** Парсеры приложения. Новый формат подключается регистрацией здесь; остальной код не меняется. */
 export function createParserRegistry(): ParserRegistry {
-  return new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new ZaoExcelParser()]);
+  return new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new SpoProfExcelParser(), new ZaoExcelParser()]);
 }

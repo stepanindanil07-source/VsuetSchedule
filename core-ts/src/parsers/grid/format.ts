@@ -39,4 +39,10 @@ export interface GridFormat {
   readonly lessonTextParser: LessonTextParser;
   normalizeGroupCode(raw: string): string;
   readonly partialSpanPolicy: PartialSpanPolicy;
+  /** Подпись столбца дней в шапке, если это не «Дни». */
+  readonly daysLabel?: RegExp;
+  /** Скрытые строки внутри пары не считаются: числитель и знаменатель это первая и последняя из видимых. */
+  readonly ignoresHiddenSlotRows?: boolean;
+  /** Если лист не называет ни одного курса, курс берётся из года набора в коде группы. */
+  readonly courseFromCodeWhenUnnamed?: boolean;
 }

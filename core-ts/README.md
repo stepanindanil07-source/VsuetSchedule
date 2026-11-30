@@ -22,10 +22,10 @@
 ## Как подключить в приложение
 
 ```ts
-import { ParserRegistry, FuitsExcelParser, SpoExcelParser, ZaoExcelParser, SOURCES, ORGANIZATION_UNITS, KNOWN_GAPS,
+import { ParserRegistry, FuitsExcelParser, SpoExcelParser, SpoProfExcelParser, ZaoExcelParser, SOURCES, ORGANIZATION_UNITS, KNOWN_GAPS,
          AUTUMN_2026, contextFromPeriodStart, UNKNOWN_CONTEXT, publishDataset } from 'vsuet-schedule-core';
 
-const parsers = new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new ZaoExcelParser()]);
+const parsers = new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new SpoProfExcelParser(), new ZaoExcelParser()]);
 
 // 1. для каждого включённого источника: скачать байты (условный запрос по ETag / Last-Modified), посчитать SHA-256, разобрать
 const bytes: Uint8Array = await download(source.url);
@@ -47,24 +47,25 @@ const outcome = publishDataset({ sources: SOURCES, imports, units: ORGANIZATION_
 
 ```bash
 cd core-ts && npm ci
-npm test            # 124 теста: сверка с Java на 8 реальных файлах, набор, календарь, SQLite
+npm test            # 135 тестов: 10 реальных файлов (для восьми из них сверка с Java), набор, календарь, SQLite
 npm run typecheck
 ```
 
-`fixtures/files` это настоящие файлы vsuet.ru (8 штук, 1,2 МБ), `fixtures/golden` это результат Java-парсеров для них. Обновить эталон:
+`fixtures/files` это настоящие файлы vsuet.ru (10 штук, 1,3 МБ), `fixtures/golden` это результат Java-парсеров для восьми из них (заочную
+магистратуру и рабочие профессии СПО Java не разбирала, ожидаемые значения прочитаны из самих файлов: `tests/newSources.test.ts`). Обновить эталон:
 `./mvnw compile` в корне и `java -cp "target/classes:<classpath>" core-ts/tools/GoldenExport.java`.
 
 ## Измерено (настольный компьютер, Node 24; на телефоне будет медленнее)
 
-8 файлов 1,16 МБ → разбор 0,4–0,5 с, сборка набора 31 мс, 7285 занятий и 300 групп, JSON 3,7 МБ (gzip 231 КБ), загрузка в SQLite 68 мс,
-файл базы 3,3 МБ. SheetJS читает `.xls` и `.xlsx` целиком, объединённые ячейки, скрытые столбцы и строки совпадают с Apache POI.
+10 файлов 1,32 МБ → разбор 0,4–0,5 с, сборка набора 34 мс, 7656 занятий и 316 групп, JSON 3,9 МБ (gzip 244 КБ), загрузка в SQLite 73 мс,
+файл базы 3,5 МБ (замер 2026-11-28). SheetJS читает `.xls` и `.xlsx` целиком, объединённые ячейки, скрытые столбцы и строки совпадают с Apache POI.
 
 ## Ограничения (честно)
 
 - **Не проверено на устройстве и в Hermes.** Тесты идут в Node. Регулярные выражения написаны без `\p{L}` и lookbehind именно из-за этого,
   но работу SheetJS и всего ядра в Hermes нужно проверить на Android; скорость разбора на слабых телефонах не измерена.
 - **Доверие TLS к vsuet.ru на Android** (корень GlobalSign R46) не проверено: см. `docs/STANDALONE_APP_PLAN.md`.
-- **Подключено 8 файлов из 15, опубликованных университетом.** `coverage.complete` в наборе честно `false`, пока 7 файлов не исследованы.
+- **Подключено 10 файлов из 15, опубликованных университетом.** `coverage.complete` в наборе честно `false`, пока 5 файлов не исследованы.
 - **Конфигурация семестра** (даты, якорь числителя/знаменателя, привязки файлов) задана в коде `src/sources/registry.ts`. Новый семестр
   требует обновления приложения или удалённой конфигурации (решение не принято).
 - Если университет изменит формат Excel или адреса файлов, парсер откажется (ошибка вместо неверных данных), а приложение оставит прежнюю базу.

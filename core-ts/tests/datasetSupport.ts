@@ -3,6 +3,7 @@ import type { BuildInput } from '../src/dataset/builder';
 import type { SourceImport } from '../src/dataset/types';
 import { FuitsExcelParser } from '../src/parsers/fuits/fuitsParser';
 import { SpoExcelParser } from '../src/parsers/spo/spoParser';
+import { SpoProfExcelParser } from '../src/parsers/spo/spoProfParser';
 import { ZaoExcelParser } from '../src/parsers/zao/zaoParser';
 import { ParserRegistry } from '../src/parser/registry';
 import { contextFromPeriodStart, UNKNOWN_CONTEXT } from '../src/parser/types';
@@ -22,9 +23,11 @@ export const FILE_OF: Record<string, string> = {
   'fspo-1': 'fspo-1_kurs.xls',
   'fspo-234': 'fspo-2-3-4_kurs.xls',
   'zao-5': 'zao-5_kurs.xlsx',
+  'zao-2m': 'zao-2_kurs_mag.xlsx',
+  'fspo-prof': 'fspo-raboch_prof.xls',
 };
 
-export const registry = new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new ZaoExcelParser()]);
+export const registry = new ParserRegistry([new FuitsExcelParser(), new SpoExcelParser(), new SpoProfExcelParser(), new ZaoExcelParser()]);
 
 /** Разбирает файл источника так, как это сделало бы приложение: контекст берётся у привязанного периода. */
 export function importSource(source: ScheduleSource, periodStart: string = AUTUMN_2026.startDate): SourceImport {
@@ -36,7 +39,7 @@ export function importSource(source: ScheduleSource, periodStart: string = AUTUM
 
 let cached: SourceImport[] | null = null;
 
-/** Разбор восьми файлов занимает около секунды; результат кэшируется, тесты получают независимые копии (они меняют данные). */
+/** Разбор десяти файлов занимает около секунды; результат кэшируется, тесты получают независимые копии (они меняют данные). */
 export function allImports(): SourceImport[] {
   if (cached === null) cached = SOURCES.map((s) => importSource(s));
   return structuredClone(cached);

@@ -1,0 +1,54 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#fff;font-family:Roboto,-apple-system,"Helvetica Neue",Arial,sans-serif;color:#16181D;padding:20px;width:1198px}
+.wrap{display:flex;gap:20px;align-items:flex-start}
+section{width:372px}
+h2{font-size:18px;margin:0 0 10px 4px}
+.phone{background:#F3F4F8;border-radius:22px;padding:14px;display:flex;flex-direction:column;gap:10px;height:520px}
+.card{background:#fff;border:1px solid #E1E4EA;border-radius:14px;padding:13px 13px 13px 17px;position:relative;overflow:hidden}
+.card.now{border:2px solid #2F5BEA;padding:12px 12px 12px 16px}
+.card i{position:absolute;left:0;top:0;bottom:0;width:5px}
+.row{display:flex;gap:14px}
+.time{width:48px;display:flex;flex-direction:column;gap:2px} .time b{font-size:17px} .time span{font-size:14px;color:#374151;font-weight:500}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.badge{font-size:11px;font-weight:700;color:#2F5BEA}
+.subj{font-size:16px;font-weight:600;line-height:21px} .subj.pad{padding-right:38px}
+.meta{font-size:13px;color:#5B6270}
+.place{display:flex;align-items:center;gap:6px;font-size:14px;min-height:32px} .where{flex:1;min-width:0}
+.btn{background:#E8EEFF;color:#2447B8;font-size:13px;font-weight:700;border-radius:10px;padding:7px 10px;white-space:nowrap}
+.note{display:flex;gap:8px;align-items:flex-start;background:#FFF4D6;color:#6B4E00;border-radius:10px;padding:8px 10px;font-size:14px;line-height:19px;margin-top:9px}
+.note svg{flex:none;margin-top:2px}
+.corner{position:absolute;right:9px;top:9px;width:34px;height:34px;border-radius:10px;background:#E8EEFF;color:#2447B8;display:flex;align-items:center;justify-content:center}
+.corner.on{background:#FFF4D6;color:#6B4E00}
+.screen{height:520px;border-radius:22px;overflow:hidden;position:relative;background:#F3F4F8;display:flex;align-items:flex-end}
+.dim{position:absolute;inset:0;background:rgba(15,17,21,.42)}
+.sheet{position:relative;width:100%;background:#fff;border-radius:22px 22px 0 0;padding:20px;display:flex;flex-direction:column;gap:10px}
+.title{font-size:19px;font-weight:700} .sub{font-size:14px;color:#5B6270;margin-top:-6px}
+.field{border:1.5px solid #2F5BEA;border-radius:12px;padding:12px;font-size:15px;line-height:21px;min-height:92px}
+.caret{display:inline-block;width:1.5px;height:17px;background:#2F5BEA;vertical-align:-3px;margin-left:1px}
+.label{font-size:12px;font-weight:700;color:#5B6270;text-transform:uppercase}
+.seg{display:flex;gap:8px} .seg div{flex:1;background:#E8EEFF;color:#2447B8;border-radius:12px;padding:9px;text-align:center;display:flex;flex-direction:column;gap:2px}
+.seg b{font-size:14px} .seg span{font-size:12.5px} .seg .sel{background:#2F5BEA;color:#fff}
+.foot{display:flex;justify-content:space-between;margin-top:6px} .right{display:flex;gap:8px} .btn.save{background:#2F5BEA;color:#fff} .del{color:#A8201A;background:#FDECEA}
+</style></head><body><div class="wrap">
+<section><h2>А. Кнопка рядом с «На карте»</h2><div class="phone"><div class="card now"><i style="background:#17935F"></i><div class="row"><div class="time"><b>09:45</b><span>11:20</span></div>
+<div class="main"><div class="badge">СЕЙЧАС ИДЁТ</div><div class="subj">Иностранный язык</div><div class="meta"><b style="color:#0F6B45">Практика</b> · 1 подгруппа</div>
+<div class="place"><span class="where">214 · Петрова А.А.</span><span class="btn">На карте</span></div></div></div><div class="note"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>Тест по темам 3 и 4, повторить неправильные глаголы</span></div></div><div class="card"><i style="background:#17935F"></i><div class="row"><div class="time"><b>11:50</b><span>13:25</span></div>
+<div class="main"><div class="subj">Технологии программирования</div><div class="meta"><b style="color:#0F6B45">Практика</b> · числитель</div>
+<div class="place"><span class="where">141 · Крючков М.С.</span><span class="btn">Заметка</span><span class="btn">На карте</span></div></div></div></div><div class="card"><i style="background:#17935F"></i><div class="row"><div class="time"><b>13:35</b><span>15:10</span></div>
+<div class="main"><div class="subj">Философия</div><div class="meta"><b style="color:#0F6B45">Практика</b></div>
+<div class="place"><span class="where">9 · Черниговских И.В.</span><span class="btn">Заметка</span><span class="btn">На карте</span></div></div></div></div></div></section>
+<section><h2>Б. Карандаш в углу карточки</h2><div class="phone"><div class="card now"><i style="background:#17935F"></i><div class="row"><div class="time"><b>09:45</b><span>11:20</span></div>
+<div class="main"><div class="badge">СЕЙЧАС ИДЁТ</div><div class="subj pad">Иностранный язык</div><div class="meta"><b style="color:#0F6B45">Практика</b> · 1 подгруппа</div>
+<div class="place"><span class="where">214 · Петрова А.А.</span><span class="btn">На карте</span></div></div></div><div class="note"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg><span>Тест по темам 3 и 4, повторить неправильные глаголы</span></div><div class="corner on"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></div></div><div class="card"><i style="background:#17935F"></i><div class="row"><div class="time"><b>11:50</b><span>13:25</span></div>
+<div class="main"><div class="subj pad">Технологии программирования</div><div class="meta"><b style="color:#0F6B45">Практика</b> · числитель</div>
+<div class="place"><span class="where">141 · Крючков М.С.</span><span class="btn">На карте</span></div></div></div><div class="corner"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></div></div><div class="card"><i style="background:#17935F"></i><div class="row"><div class="time"><b>13:35</b><span>15:10</span></div>
+<div class="main"><div class="subj pad">Философия</div><div class="meta"><b style="color:#0F6B45">Практика</b></div>
+<div class="place"><span class="where">9 · Черниговских И.В.</span><span class="btn">На карте</span></div></div></div><div class="corner"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></div></div></div></section>
+<section><h2>Окно заметки (для обоих)</h2><div class="screen"><div class="dim"></div><div class="sheet">
+<div class="title">Заметка к паре</div><div class="sub">Иностранный язык · Практика</div>
+<div class="field">Тест по темам 3 и 4, повторить неправильные глаголы<span class="caret"></span></div>
+<div class="label">Показать на паре</div>
+<div class="seg"><div><b>Эта пара</b><span>пн, 30 ноября</span></div><div class="sel"><b>Следующая</b><span>чт, 3 декабря</span></div></div>
+<div class="foot"><span class="btn del">Удалить</span><span class="right"><span class="btn">Отмена</span><span class="btn save">Сохранить</span></span></div></div></div></section>
+</div></body></html>

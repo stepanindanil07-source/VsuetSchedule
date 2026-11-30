@@ -1,5 +1,5 @@
 import { DEMO_PLAN } from '../src/plan/demoMainFloor1';
-import { centroid, extractRoomRefs, findRooms, normalizeRoomRef, pointInPolygon } from '../src/plan/rooms';
+import { centroid, extractRoomRefs, findRooms, mainBuildingRefs, normalizeRoomRef, pointInPolygon } from '../src/plan/rooms';
 import { buildGraph, routeBetween } from '../src/plan/routing';
 
 const floor = DEMO_PLAN.buildings[0].floors[0];
@@ -21,6 +21,24 @@ describe('номера аудиторий', () => {
     expect(extractRoomRefs('108а')).toEqual(['108а']);
     expect(extractRoomRefs('спорт.зал')).toEqual([]);
     expect(extractRoomRefs(null)).toEqual([]);
+  });
+
+  it('СПО: в главном корпусе только аудитории с пометкой «ВГУИТ», остальные в здании колледжа', () => {
+    for (const college of ['20', '19 ФСПО', '537 СиВ', 'ФСПО', 'спорт.зал', null]) expect(mainBuildingRefs('fspo', college)).toEqual([]);
+    expect(mainBuildingRefs('fspo', '138 ВГУИТ')).toEqual(['138']);
+    expect(mainBuildingRefs('fspo', '127 а ВГУИТ')).toEqual(['127а']);
+    expect(mainBuildingRefs('fspo', '406 ВГУИТ ДИСТАНТ')).toEqual(['406']);
+    expect(mainBuildingRefs('fspo', '028 Вгуит')).toEqual(['028']);
+    expect(mainBuildingRefs('fspo', '5, 306 ВГУИТ')).toEqual(['306']);
+    expect(mainBuildingRefs('fspo', 'ВГУИТ')).toEqual([]);
+    expect(mainBuildingRefs('fspo', 'кафедры ТПЖП ВГУИТ')).toEqual([]);
+  });
+
+  it('остальные подразделения учатся в вузе: номер берётся и без пометки', () => {
+    expect(mainBuildingRefs('uits', '329, 330')).toEqual(['329', '330']);
+    expect(mainBuildingRefs('zao', 'а. 25')).toEqual(['25']);
+    expect(mainBuildingRefs('tf', '138 ВГУИТ')).toEqual(['138']);
+    expect(mainBuildingRefs('uits', null)).toEqual([]);
   });
 
   it('поиск на плане: найденная аудитория, повторяющийся номер (оба помещения), неизвестный номер', () => {

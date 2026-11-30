@@ -4,7 +4,7 @@ import type { Dataset, PreviousDataset, SourceImport } from '../src/dataset/type
 import { AUTUMN_2026, SOURCES } from '../src/sources/registry';
 import { allImports, baseInput, importSource, sha256 } from './datasetSupport';
 
-/** Сборка полного набора из 8 реальных файлов и все правила отказа. */
+/** Сборка полного набора из 10 реальных файлов и все правила отказа. */
 
 function built(input = baseInput()): Dataset {
   const r = buildDataset(input);
@@ -15,13 +15,13 @@ function built(input = baseInput()): Dataset {
 const failed = (id: string): SourceImport => ({ source: SOURCES.find((s) => s.id === id)!, outcome: { status: 'FAILED', error: 'HTTP 503' } });
 const replaceImport = (id: string, replacement: SourceImport): SourceImport[] => allImports().map((i) => (i.source.id === id ? replacement : i));
 
-describe('полный набор из восьми реальных файлов', () => {
+describe('полный набор из десяти реальных файлов', () => {
   const dataset = built();
 
   it('все подразделения, группы и занятия университета, подключённых к приложению', () => {
-    expect(dataset.manifest.counts).toEqual({ organizationUnits: 7, groups: 300, scheduleEntries: 7285 });
-    expect(dataset.content.groups).toHaveLength(300);
-    expect(dataset.content.scheduleEntries).toHaveLength(7285);
+    expect(dataset.manifest.counts).toEqual({ organizationUnits: 7, groups: 316, scheduleEntries: 7656 });
+    expect(dataset.content.groups).toHaveLength(316);
+    expect(dataset.content.scheduleEntries).toHaveLength(7656);
   });
 
   it('manifest: версии, период, хеш, размер, календарь', () => {
@@ -34,17 +34,17 @@ describe('полный набор из восьми реальных файло�
   });
 
   it('manifest перечисляет источники с SHA-256 файла, версией парсера и числом занятий', () => {
-    expect(dataset.manifest.sources).toHaveLength(8);
+    expect(dataset.manifest.sources).toHaveLength(10);
     const uits = dataset.manifest.sources.find((s) => s.sourceId === 'uits')!;
     expect(uits).toMatchObject({ parserId: 'vsuet-grid-xlsx', parserVersion: '3', groups: 45, entries: 1066, organizationUnitId: 'uits' });
     expect(uits.fileSha256).toMatch(/^[0-9a-f]{64}$/);
-    expect(dataset.manifest.sources.reduce((n, s) => n + s.entries, 0)).toBe(7285);
+    expect(dataset.manifest.sources.reduce((n, s) => n + s.entries, 0)).toBe(7656);
   });
 
-  it('полнота охвата честно «нет»: опубликовано 15 файлов, подключено 8, семь перечислены как пробелы', () => {
+  it('полнота охвата честно «нет»: опубликовано 15 файлов, подключено 10, пять перечислены как пробелы', () => {
     const c = dataset.manifest.coverage;
-    expect(c).toMatchObject({ complete: false, requiredSources: 8, includedSources: 8 });
-    expect(c.knownGaps).toHaveLength(7);
+    expect(c).toMatchObject({ complete: false, requiredSources: 10, includedSources: 10 });
+    expect(c.knownGaps).toHaveLength(5);
     expect(c.knownGaps.map((g) => g.url).join()).toContain('ocz/tf_1.xlsx');
   });
 
@@ -59,7 +59,9 @@ describe('полный набор из восьми реальных файло�
 
   it('курс известен у каждой группы; у заочки его задаёт источник', () => {
     expect(dataset.content.groups.filter((g) => g.course === null)).toEqual([]);
-    expect(dataset.content.groups.filter((g) => g.organizationUnitId === 'zao').every((g) => g.course === 5)).toBe(true);
+    // файлы заочной формы курс не называют: у 5 курса 17 групп, у 2 курса магистратуры 11
+    const zao = dataset.content.groups.filter((g) => g.organizationUnitId === 'zao');
+    expect([zao.filter((g) => g.course === 5).length, zao.filter((g) => g.course === 2 && g.name.endsWith('м')).length, zao.length]).toEqual([17, 11, 28]);
   });
 
   it('типы подразделений: факультеты, колледж и прочее', () => {
@@ -86,7 +88,7 @@ describe('полный набор из восьми реальных файло�
       expect(ids.has(e.id)).toBe(false);
       ids.add(e.id);
     }
-    expect(ids.size).toBe(7285);
+    expect(ids.size).toBe(7656);
   });
 
   it('занятие хранит исходный текст, источник и координаты в файле', () => {
@@ -107,7 +109,7 @@ describe('полный набор из восьми реальных файло�
 
   it('разовые занятия заочки имеют дату, недельные нет; тип недели у разовых EVERY_WEEK', () => {
     const dated = dataset.content.scheduleEntries.filter((e) => e.specificDate !== null);
-    expect(dated).toHaveLength(882);
+    expect(dated).toHaveLength(882 + 253);
     expect(dated.every((e) => e.weekType === 'EVERY_WEEK' && e.organizationUnitId === 'zao')).toBe(true);
     expect(dataset.content.scheduleEntries.filter((e) => e.specificDate === null).every((e) => e.organizationUnitId !== 'zao')).toBe(true);
   });
@@ -178,7 +180,7 @@ describe('отказ публикации: неполный или некорр�
     if (r.status === 'BUILT') {
       expect(r.dataset.manifest.coverage.complete).toBe(false);
       expect(r.dataset.manifest.warnings.map((w) => w.code)).toContain('SOURCE_SKIPPED');
-      expect(r.dataset.manifest.counts.scheduleEntries).toBe(7285 - 882);
+      expect(r.dataset.manifest.counts.scheduleEntries).toBe(7656 - 882);
     }
   });
 
@@ -186,7 +188,7 @@ describe('отказ публикации: неполный или некорр�
     const sources = SOURCES.map((s) => (s.id === 'zao-5' ? { ...s, enabled: false } : s));
     const r = buildDataset(baseInput({ sources, imports: allImports().filter((i) => i.source.id !== 'zao-5'), knownGaps: [] }));
     expect(r.status).toBe('BUILT');
-    if (r.status === 'BUILT') expect(r.dataset.manifest.coverage).toMatchObject({ complete: true, requiredSources: 7, includedSources: 7 });
+    if (r.status === 'BUILT') expect(r.dataset.manifest.coverage).toMatchObject({ complete: true, requiredSources: 9, includedSources: 9 });
   });
 
   it('файл относится к другому семестру: отказ', () => {

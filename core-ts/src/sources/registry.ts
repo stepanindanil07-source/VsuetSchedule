@@ -2,9 +2,9 @@ import type { AcademicPeriod, KnownGap, OrganizationUnit, ScheduleSource } from 
 
 /**
  * Реестр источников расписания ВГУИТ на осенний семестр 2026–2027. Составлен по официальной странице
- * https://vsuet.ru/student/schedule 2026-11-23; подробности и статус исследования см. docs/SOURCE_REGISTRY.md.
+ * https://vsuet.ru/student/schedule 2026-11-23, дополнен 2026-11-28; подробности и статус исследования см. docs/SOURCE_REGISTRY.md.
  *
- * ПОДКЛЮЧЕНО 8 из 15 опубликованных файлов. Поддержка всего университета НЕ реализована: остальные 7 перечислены ниже как пробелы
+ * ПОДКЛЮЧЕНО 10 из 15 опубликованных файлов. Поддержка всего университета НЕ реализована: остальные 5 перечислены ниже как пробелы
  * полноты и попадают в manifest набора (coverage.knownGaps), пока по каждому не принято решение подключить его или исключить.
  */
 
@@ -81,6 +81,31 @@ export const SOURCES: readonly ScheduleSource[] = [
     periodId: AUTUMN_2026.id,
     defaultCourse: 5,
   },
+  // Как у 5 курса: семестра и курса в файле нет. Даты идут до 15.01.2027.
+  {
+    id: 'zao-2m',
+    organizationUnitId: 'zao',
+    name: 'Заочная форма: 2 курс магистратуры',
+    url: BASE + 'zao/2_kurs_mag.xlsx',
+    format: 'XLSX',
+    parserId: 'zao-xlsx',
+    required: true,
+    enabled: true,
+    periodId: AUTUMN_2026.id,
+    defaultCourse: 2,
+  },
+  {
+    id: 'fspo-prof',
+    organizationUnitId: 'fspo',
+    name: 'СПО: рабочие профессии',
+    url: BASE + 'fspo/raboch_prof.xls',
+    format: 'XLS',
+    parserId: 'spo-prof-xls',
+    required: true,
+    enabled: true,
+    periodId: AUTUMN_2026.id,
+    defaultCourse: null,
+  },
 ];
 
 /** Опубликованные университетом файлы, которые ещё не подключены. Три очно-заочных файла не менялись с ноября 2023 года. */
@@ -89,7 +114,5 @@ export const KNOWN_GAPS: readonly KnownGap[] = [
   { url: BASE + 'ocz/tf_1.xlsx', name: 'ТФ: 1 курс (очно-заочное)', reason: 'NOT_CONNECTED: не исследован; файл изменён 2023-11-17, возможно устарел' },
   { url: BASE + 'ocz/tf_2.xlsx', name: 'ТФ: 2 курс (очно-заочное)', reason: 'NOT_CONNECTED: не исследован; файл изменён 2023-11-08, возможно устарел' },
   { url: BASE + 'ocz/tf_mag.xlsx', name: 'ТФ: магистры (очно-заочное)', reason: 'NOT_CONNECTED: не исследован; файл изменён 2023-11-08, возможно устарел' },
-  { url: BASE + 'zao/2_kurs_mag.xlsx', name: 'Заочная форма: 2 курс магистратуры', reason: 'NOT_CONNECTED: не исследован' },
   { url: 'https://vsuet.ru/images/science/aspir/docs/rasp/asp.xlsx', name: 'Аспирантура', reason: 'NOT_CONNECTED: не исследован; файл изменён 2026-02-16' },
-  { url: BASE + 'fspo/raboch_prof.xls', name: 'СПО: рабочие профессии', reason: 'NOT_CONNECTED: не исследован' },
 ];

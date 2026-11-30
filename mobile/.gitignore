@@ -48,3 +48,8 @@ src/plan/generated/
 
 # эталон плана корпуса и его исходники (данные сторонней карты; локально, не публиковать)
 src/plan/etalon/
+
+# документы вуза и всё собранное из них: до согласия вуза не публиковать
+assets/documents/
+src/documents/generated/
+tools/documents/corrections.json

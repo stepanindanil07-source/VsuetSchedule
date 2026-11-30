@@ -25,7 +25,7 @@ describe('база набора', () => {
     for (const unit of await env.datasets.units()) {
       for (const course of await env.datasets.courses(unit.id)) total += (await env.datasets.groups(unit.id, course)).length;
     }
-    expect(total).toBe(300);
+    expect(total).toBe(316);
   });
 
   it('занятия группы и её подгруппы читаются из базы', async () => {

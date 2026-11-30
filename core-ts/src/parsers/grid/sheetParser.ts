@@ -89,12 +89,12 @@ export interface SheetResult {
   entries: ParsedEntry[];
 }
 
-/** Номер строки (с нуля) со словом «Дни» или -1, если на листе его нет. */
-export function findHeaderRow(sheet: SheetView): number {
+/** Номер строки (с нуля) с подписью столбца дней («Дни») или -1, если на листе её нет. */
+export function findHeaderRow(sheet: SheetView, daysLabel: RegExp = DAYS_LABEL): number {
   const limit = Math.min(sheet.lastRow, HEADER_SEARCH_LIMIT);
   for (let r = sheet.firstRow; r <= limit; r++) {
     for (const c of sheet.cellColumns(r)) {
-      if (DAYS_LABEL.test(sheet.text(r, c))) return r;
+      if (daysLabel.test(sheet.text(r, c))) return r;
     }
   }
   return -1;
@@ -222,6 +222,10 @@ export class GridSheetParser {
           derived.push(`${group.code}=${fromCode}`);
         }
       }
+      if (course === null && sheetCourses.length === 0 && this.format.courseFromCodeWhenUnnamed === true && this.academicYearFrom !== null) {
+        course = courseOf(group.code, this.academicYearFrom);
+        if (course !== null) derived.push(`${group.code}=${course}`);
+      }
       if (course === null) unknown.push(group.code);
       result.push({ code: group.code, course });
     }
@@ -229,7 +233,7 @@ export class GridSheetParser {
     if (derived.length > 0) {
       this.diagnostics.warn(
         'COURSE_FROM_GROUP_CODE',
-        `The sheet names the courses [${sheetCourses.join(', ')}] without saying which group is which; the course was taken from the admission year in the group code (academic year ${this.academicYearFrom}-${(this.academicYearFrom as number) + 1}): ${derived.join(', ')}`,
+        `${sheetCourses.length === 0 ? 'The sheet names no course' : `The sheet names the courses [${sheetCourses.join(', ')}] without saying which group is which`}; the course was taken from the admission year in the group code (academic year ${this.academicYearFrom}-${(this.academicYearFrom as number) + 1}): ${derived.join(', ')}`,
         where,
         null,
       );
@@ -267,7 +271,7 @@ export class GridSheetParser {
    * над кодами содержит одну ячейку, у кодов их много); занятия начинаются ниже всего, что занимает шапка.
    */
   private locateHeader(labelRow: number): Header | null {
-    const dayCol = this.findLabel(labelRow, DAYS_LABEL);
+    const dayCol = this.findLabel(labelRow, this.format.daysLabel ?? DAYS_LABEL);
     const timeCol = this.findLabel(labelRow, TIME_LABEL);
     if (timeCol < 0) {
       this.diagnostics.warn('SHEET_NO_TIME_COLUMN', 'Header row has no time column label (Часы / время)', this.cellLocation(labelRow, dayCol), null);
@@ -596,9 +600,15 @@ export class GridSheetParser {
 
   /** Верхняя строка = числитель, нижняя = знаменатель, обе = каждая неделя. null для слота необычной высоты. */
   private weekType(slot: TimeSlot, r1: number, r2: number): WeekType | null {
-    if (slotHeight(slot) !== EXPECTED_SLOT_HEIGHT) return null;
-    const top = r1 === slot.firstRow;
-    const bottom = r2 === slot.lastRow;
+    const rows: number[] = [];
+    for (let r = slot.firstRow; r <= slot.lastRow; r++) {
+      if (this.format.ignoresHiddenSlotRows !== true || !this.sheet.isRowHidden(r)) rows.push(r);
+    }
+    const top = r1 <= rows[0];
+    const bottom = r2 >= rows[rows.length - 1];
+    // занятие на всю высоту пары идёт каждую неделю, сколько бы видимых строк в ней ни было
+    if (this.format.ignoresHiddenSlotRows === true && top && bottom) return 'EVERY_WEEK';
+    if (rows.length !== EXPECTED_SLOT_HEIGHT) return null;
     if (top && bottom) return 'EVERY_WEEK';
     return top ? 'NUMERATOR' : 'DENOMINATOR';
   }

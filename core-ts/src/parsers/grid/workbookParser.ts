@@ -41,7 +41,7 @@ export abstract class GridWorkbookParser implements ScheduleParser {
     const scheduleSheets: Array<{ sheet: SheetView; headerRow: number }> = [];
     const periods: ParsedPeriod[] = [];
     for (const sheet of sheets) {
-      const headerRow = findHeaderRow(sheet);
+      const headerRow = findHeaderRow(sheet, this.format.daysLabel);
       if (headerRow < 0) {
         if (isEmptySheet(sheet)) {
           diagnostics.warn('EMPTY_SHEET_IGNORED', 'Sheet is empty', { sheet: sheet.name, range: '-' }, null);

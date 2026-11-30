@@ -6,7 +6,7 @@ import { syncConfig } from '../../src/config/appConfig';
 import { AppRepo } from '../../src/storage/appRepo';
 import { DatasetManager } from '../../src/storage/datasetRepo';
 import { MemoryFileCache } from '../../src/sync/fileCache';
-import { PermanentFetchError, RetryableFetchError, type ConditionalRequest, type FetchResult } from '../../src/sync/http';
+import { NoConnectionError, PermanentFetchError, type ConditionalRequest, type FetchResult } from '../../src/sync/http';
 import { SyncService, type SyncConfig } from '../../src/sync/syncService';
 import { NodeDbOpener } from './nodeDb';
 
@@ -22,6 +22,8 @@ export const FILE_OF: Record<string, string> = {
   'fspo-1': 'fspo-1_kurs.xls',
   'fspo-234': 'fspo-2-3-4_kurs.xls',
   'zao-5': 'zao-5_kurs.xlsx',
+  'zao-2m': 'zao-2_kurs_mag.xlsx',
+  'fspo-prof': 'fspo-raboch_prof.xls',
 };
 
 export const fixtureBytes = (sourceId: string): Uint8Array => new Uint8Array(readFileSync(join(FIXTURES, FILE_OF[sourceId])));
@@ -40,6 +42,8 @@ export class FakeSite {
   /** Что вернуть вместо файла для адреса: ошибка сети, 404 или «страница ошибки». */
   readonly broken = new Map<string, 'NETWORK' | 'NOT_FOUND' | 'HTML'>();
   allDown = false;
+  /** Через сколько миллисекунд сайт отвечает на запрос этого адреса: чтобы загрузки заканчивались вразнобой. */
+  delayOf: ((url: string) => number) | null = null;
   private version = 1;
 
   constructor() {
@@ -56,9 +60,10 @@ export class FakeSite {
   fetcher = async (request: ConditionalRequest): Promise<FetchResult> => {
     const conditional = request.etag !== null || request.lastModified !== null;
     const log = (result: string): void => void this.requests.push({ url: request.url, conditional, result });
+    if (this.delayOf !== null) await new Promise((resolve) => setTimeout(resolve, this.delayOf!(request.url)));
     if (this.allDown || this.broken.get(request.url) === 'NETWORK') {
       log('network error');
-      throw new RetryableFetchError('Нет соединения');
+      throw new NoConnectionError('Нет соединения');
     }
     if (this.broken.get(request.url) === 'NOT_FOUND') {
       log('404');

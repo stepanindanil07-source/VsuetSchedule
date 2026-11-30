@@ -5,7 +5,7 @@ import { APP_DB_DDL, DATASET_DB_DDL, datasetInserts, LOCAL_DB_SCHEMA_VERSION } f
 import { baseInput } from './datasetSupport';
 
 /**
- * Совместимость со SQLite: настоящий набор из 8 файлов загружается в SQLite по схеме приложения, внешние ключи включены, и выполняются
+ * Совместимость со SQLite: настоящий набор из 10 файлов загружается в SQLite по схеме приложения, внешние ключи включены, и выполняются
  * запросы, которые будет делать приложение при работе офлайн.
  */
 const result = buildDataset(baseInput());
@@ -28,8 +28,8 @@ describe('набор данных в SQLite', () => {
 
   it('все строки загружены, внешние ключи соблюдены', () => {
     expect(count('organization_units')).toBe(7);
-    expect(count('study_groups')).toBe(300);
-    expect(count('schedule_entries')).toBe(7285);
+    expect(count('study_groups')).toBe(316);
+    expect(count('schedule_entries')).toBe(7656);
     expect(count('academic_periods')).toBe(1);
     expect(count('academic_calendar')).toBe(18);
     expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
@@ -42,7 +42,7 @@ describe('набор данных в SQLite', () => {
   it('метаданные: версия, структура, сумма, manifest целиком', () => {
     const meta = Object.fromEntries((db.prepare('SELECT key, value FROM dataset_metadata').all() as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
     expect(meta).toMatchObject({ datasetVersion: '1', schemaVersion: '1', contentHash: dataset.manifest.contentHash, calendarProvided: '1', coverageComplete: '0' });
-    expect(JSON.parse(meta.manifest).counts).toEqual({ organizationUnits: 7, groups: 300, scheduleEntries: 7285 });
+    expect(JSON.parse(meta.manifest).counts).toEqual({ organizationUnits: 7, groups: 316, scheduleEntries: 7656 });
   });
 
   it('выбор факультета и курса: список групп', () => {

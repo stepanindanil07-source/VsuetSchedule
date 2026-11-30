@@ -56,6 +56,16 @@ export function dayMonth(iso: string): string {
   return `${Number(iso.slice(8, 10))} ${MONTHS_GENITIVE[Number(iso.slice(5, 7)) - 1]}`;
 }
 
+/** Момент времени (ISO) по часам устройства: «28 ноября в 09:05». */
+export function updatedAt(isoInstant: string): string {
+  const moment = new Date(isoInstant);
+  const two = (n: number): string => String(n).padStart(2, '0');
+  return `${dayMonth(todayIso(moment))} в ${two(moment.getHours())}:${two(moment.getMinutes())}`;
+}
+
+/** «31.12.2026». */
+export const numericDate = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+
 /** «понедельник, 23 ноября». */
 export function longDate(iso: string): string {
   return `${weekdayName(weekdayOf(iso))}, ${dayMonth(iso)}`;
