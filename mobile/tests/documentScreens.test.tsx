@@ -68,9 +68,9 @@ afterEach(async () => {
   await env?.dispose();
 });
 
-async function show(node: React.ReactNode, withPack = true, given = pack) {
+async function show(node: React.ReactNode, withPack = true, given = pack, fileSet: typeof files = files) {
   env = await createEnv();
-  services = { app: env.app, datasets: env.datasets, sync: env.service, now: () => new Date(), documents: withPack ? { pack: given, files } : undefined };
+  services = { app: env.app, datasets: env.datasets, sync: env.service, now: () => new Date(), documents: withPack ? { pack: given, files: fileSet } : undefined };
   store = createAppStore(services);
   await store.getState().boot();
   return render(
@@ -497,3 +497,48 @@ describe('документы с сайта вуза', () => {
   });
 });
 
+
+// В браузере файл вуза открывается прямо по адресу: Safari не даёт открыть окно после ожидания загрузки (это не нажатие),
+// поэтому «Открыть» не должно скачивать файл перед открытием.
+describe('документ с сайта в браузере', () => {
+  const inBrowser = { ...files, needsDownloadToOpen: false as const };
+  const remote = () => pack.documents.find((d) => d.id === 'reg-leave')!;
+  const row = () => <DocumentRow doc={remote()} />;
+
+  it('«Открыть» открывает сразу, без скачивания', async () => {
+    await show(row(), true, pack, inBrowser);
+    await press(`Открыть: ${remote().title}`);
+    expect(calls).toEqual(['open reg-leave']);
+  });
+
+  it('«Поделиться» тоже не скачивает файл заранее', async () => {
+    await show(row(), true, pack, inBrowser);
+    await press(`Поделиться: ${remote().title}`);
+    expect(calls).toEqual(['share reg-leave']);
+  });
+
+  it('пока копии нет, говорится, что файл откроется с сайта, а сохранить на телефон можно отдельной кнопкой', async () => {
+    await show(row(), true, pack, inBrowser);
+    expect(screen.getByText(/^Откроется с сайта вуза: /)).toBeTruthy();
+    expect(screen.queryByText(/Скачается/)).toBeNull();
+    await press(`Сохранить на телефон: ${remote().title}`);
+    expect(calls).toEqual(['download reg-leave']);
+    await waitFor(() => expect(screen.getByText('Сохранён на телефоне')).toBeTruthy());
+    expect(screen.queryByRole('button', { name: `Сохранить на телефон: ${remote().title}` })).toBeNull();
+    expect(button(`Скачать заново: ${remote().title}`)).toBeTruthy();
+  });
+
+  it('без интернета и без копии сказано, что нужен интернет', async () => {
+    const offline = { ...inBrowser, async open() { throw new OfflineError('нет сети'); } } as unknown as typeof files;
+    await show(row(), true, pack, offline);
+    await press(`Открыть: ${remote().title}`);
+    await waitFor(() => expect(screen.getByText('Нужен интернет, чтобы открыть этот документ: на устройстве его копии нет.')).toBeTruthy());
+  });
+
+  it('на телефоне всё по-прежнему: сначала скачивается, потом открывается', async () => {
+    await show(row());
+    await press(`Открыть: ${remote().title}`);
+    await waitFor(() => expect(calls).toEqual(['download reg-leave', 'open reg-leave']));
+    expect(screen.queryByText(/Сохранить на телефон/)).toBeNull();
+  });
+});

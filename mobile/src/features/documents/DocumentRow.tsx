@@ -32,12 +32,14 @@ export function DocumentRow({ doc }: { doc: PackDocument }) {
 
   const remote = !isBundled(doc);
   const saved = remote && files.saved(doc);
+  // в браузере файл открывается сразу по адресу, а сохранение на телефон нужно только для чтения без интернета
+  const direct = remote && files.needsDownloadToOpen === false;
 
   /** Нажатие: скачать, если копии нет или её просят обновить, затем открыть или отправить. */
   const run = async (action: 'open' | 'share' | 'refresh'): Promise<void> => {
     setProblem(null);
     try {
-      if (remote && (action === 'refresh' || !files.saved(doc))) {
+      if (remote && (action === 'refresh' || (!direct && !files.saved(doc)))) {
         setWork('download');
         const had = files.saved(doc);
         try {
@@ -56,14 +58,14 @@ export function DocumentRow({ doc }: { doc: PackDocument }) {
       setWork('open');
       if (action === 'share') await files.share(doc);
       else if ((await files.open(doc)) === 'NO_VIEWER') setProblem('На телефоне нет программы для PDF.');
-    } catch {
-      setProblem('Не получилось открыть файл. Попробуйте ещё раз.');
+    } catch (error) {
+      setProblem(error instanceof OfflineError ? 'Нужен интернет, чтобы открыть этот документ: на устройстве его копии нет.' : 'Не получилось открыть файл. Попробуйте ещё раз.');
     } finally {
       setWork(null);
     }
   };
 
-  const status = work === 'download' ? 'Скачиваю…' : !remote ? null : saved ? 'Сохранён на телефоне' : `Скачается с vsuet.ru: ${formatSize(doc.sizeBytes)}`;
+  const status = work === 'download' ? 'Скачиваю…' : !remote ? null : saved ? 'Сохранён на телефоне' : `${direct ? 'Откроется с сайта вуза' : 'Скачается с vsuet.ru'}: ${formatSize(doc.sizeBytes)}`;
   const busy = work !== null;
 
   return (
@@ -75,6 +77,7 @@ export function DocumentRow({ doc }: { doc: PackDocument }) {
         <SmallButton label="Открыть" accessibilityLabel={`Открыть: ${doc.title}`} disabled={busy} onPress={() => void run('open')} />
         <SmallButton label="Поделиться" accessibilityLabel={`Поделиться: ${doc.title}`} disabled={busy} onPress={() => void run('share')} />
         {work === 'download' && <SmallButton label="Отмена" accessibilityLabel={`Отменить скачивание: ${doc.title}`} onPress={() => files.cancel(doc)} />}
+        {direct && !saved && <SmallButton tone="quiet" label="Сохранить на телефон" accessibilityLabel={`Сохранить на телефон: ${doc.title}`} disabled={busy} onPress={() => void run('refresh')} />}
         {saved && <SmallButton tone="quiet" label="Скачать заново" accessibilityLabel={`Скачать заново: ${doc.title}`} disabled={busy} onPress={() => void run('refresh')} />}
       </View>
       {problem !== null && <Banner>{problem}</Banner>}

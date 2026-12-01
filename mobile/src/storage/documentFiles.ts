@@ -3,6 +3,11 @@ import { CancelledFetchError, NoConnectionError, SlowSiteError, type Fetcher } f
 
 /** Что телефон умеет делать с PDF из приложения. */
 export interface DocumentFiles {
+  /**
+   * false: документ с сайта открывается и отправляется без предварительной загрузки (так в браузере: окно просмотра можно открыть
+   * только сразу после нажатия, а не после ожидания загрузки). Не задано: сначала скачивается, как на телефоне.
+   */
+  readonly needsDownloadToOpen?: boolean;
   /** 'NO_VIEWER': на телефоне нет программы, которая открывает PDF. */
   open(doc: PackDocument): Promise<'OPENED' | 'NO_VIEWER'>;
   /** Системное окно «Поделиться»: отправить, сохранить или напечатать. */

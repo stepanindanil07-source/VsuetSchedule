@@ -11,6 +11,18 @@ export const browserPdfPorts: PdfPorts = {
     // адрес живёт, пока открыта страница: окно просмотра читает файл по нему
     return window.open(URL.createObjectURL(pdf(bytes)), '_blank') !== null;
   },
+  async shareLink(url, title) {
+    if (typeof navigator.share !== 'function') {
+      window.open(url, '_blank');
+      return;
+    }
+    try {
+      await navigator.share({ url, title });
+    } catch (error) {
+      // человек закрыл окно «Поделиться»: это не ошибка
+      if ((error as Error).name !== 'AbortError') throw error;
+    }
+  },
   async share(bytes, title) {
     const file = new File([pdf(bytes)], fileName(title), { type: 'application/pdf' });
     if (typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {

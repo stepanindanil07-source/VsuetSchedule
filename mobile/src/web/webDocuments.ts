@@ -1,7 +1,7 @@
 import { isBundled, type PackDocument } from '../domain/documents';
 import { fetchPdf, type DocumentFiles } from '../storage/documentFiles';
 import type { Fetcher } from '../sync/http';
-import { CancelledDownloadError } from '../storage/documentFiles';
+import { CancelledDownloadError, OfflineError } from '../storage/documentFiles';
 import type { IdbStore } from './idb';
 
 /** Сколько ждать файл с сайта: самые большие приказы весят несколько мегабайт. */
@@ -12,24 +12,31 @@ export interface PdfPorts {
   /** Показывает PDF по адресу; false, если браузер не дал открыть окно. */
   openUrl(url: string): boolean;
   openBytes(bytes: Uint8Array, title: string): boolean;
-  /** Системное окно «Поделиться» или, если его нет, сохранение файла. */
+  /** Системное окно «Поделиться» с файлом или, если его нет, сохранение файла. */
   share(bytes: Uint8Array, title: string): Promise<void>;
+  /** Системное окно «Поделиться» со ссылкой: файл не нужен, поэтому ждать нечего. */
+  shareLink(url: string, title: string): Promise<void>;
 }
 
 /**
- * PDF в браузере. Документы из сборки открываются по адресу файла (его отдаёт сама страница), скачанные с сайта вуза лежат
- * в IndexedDB. «Открыть» для документа из сборки не ждёт ничего перед открытием окна: Safari разрешает окно только сразу
- * после нажатия, после ожидания сочтёт его всплывающей рекламой.
+ * PDF в браузере. Документы из сборки и копии файлов вуза на самой странице открываются по адресу, и «Открыть» не ждёт
+ * ничего перед открытием окна: Safari разрешает окно только сразу после нажатия, после ожидания (чтение из памяти, загрузка)
+ * сочтёт его всплывающей рекламой. Сохранённые в IndexedDB копии нужны, чтобы читать без интернета.
  */
 export async function webDocuments(options: {
   store: IdbStore;
   /** Адрес файла по пути в пакете. */
   assets: Record<string, string>;
+  /** Адрес копии документа с сайта вуза на самой странице. */
+  urlOf: (doc: PackDocument) => string;
   fetcher: Fetcher;
   ports: PdfPorts;
   loadAsset?: (url: string) => Promise<Uint8Array>;
+  /** Есть ли интернет; без него открывается сохранённая копия. */
+  online?: () => boolean;
 }): Promise<DocumentFiles> {
-  const { store, assets, fetcher, ports } = options;
+  const { store, assets, urlOf, fetcher, ports } = options;
+  const online = options.online ?? (() => navigator.onLine !== false);
   const loadAsset = options.loadAsset ?? (async (url: string) => new Uint8Array(await (await fetch(url)).arrayBuffer()));
   // «скачан ли документ» спрашивается при каждой перерисовке и должен отвечать сразу, поэтому ответы держим в памяти
   const saved = new Set(await store.keys('documents'));
@@ -47,12 +54,19 @@ export async function webDocuments(options: {
   };
 
   return {
+    needsDownloadToOpen: false,
     async open(doc) {
       if (isBundled(doc)) return ports.openUrl(assetUrl(doc)) ? 'OPENED' : 'NO_VIEWER';
+      // сначала копия на странице: окно открывается сразу; сохранённая в памяти нужна только когда сети нет
+      if (online()) return ports.openUrl(urlOf(doc)) ? 'OPENED' : 'NO_VIEWER';
+      if (!saved.has(doc.id)) throw new OfflineError('Нет соединения, а копии на устройстве нет');
       return ports.openBytes(await savedBytes(doc), doc.title) ? 'OPENED' : 'NO_VIEWER';
     },
     async share(doc) {
-      await ports.share(isBundled(doc) ? await loadAsset(assetUrl(doc)) : await savedBytes(doc), doc.title);
+      if (isBundled(doc)) return ports.share(await loadAsset(assetUrl(doc)), doc.title);
+      // ссылка уходит сразу, а файл пришлось бы сначала читать: после ожидания Safari не откроет окно «Поделиться»
+      if (!saved.has(doc.id)) return ports.shareLink(doc.url!, doc.title);
+      return ports.share(await savedBytes(doc), doc.title);
     },
     saved: (doc) => saved.has(doc.id),
     download(doc) {

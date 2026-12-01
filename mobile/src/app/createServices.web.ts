@@ -48,6 +48,6 @@ async function build(): Promise<Services> {
 
   const fetcher = makeFetcher(viaProxy(PROXY_BASE));
   const assets = Object.fromEntries(Object.entries(PACK_FILES).map(([path, id]) => [path, Asset.fromModule(id).uri]));
-  const documents = { pack: parsePack(PACK_DATA), files: await webDocuments({ store, assets, fetcher, ports: browserPdfPorts }) };
+  const documents = { pack: parsePack(PACK_DATA), files: await webDocuments({ store, assets, urlOf: (doc) => viaProxy(PROXY_BASE)(doc.url!), fetcher, ports: browserPdfPorts }) };
   return assembleServices({ opener, files: new IdbFileCache(store), fetcher, documents, photos: webPhotos(browserPhotoPorts) });
 }

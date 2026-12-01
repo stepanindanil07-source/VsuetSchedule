@@ -17,11 +17,22 @@ function setup(fetcher: Fetcher = async () => ({ status: 'OK', bytes: PDF, etag:
     openUrl: (url) => (calls.push(`url ${url}`), true),
     openBytes: (bytes, title) => (calls.push(`bytes ${bytes.length} ${title}`), true),
     share: async (bytes, title) => void calls.push(`share ${bytes.length} ${title}`),
+    shareLink: async (url, title) => void calls.push(`link ${url} ${title}`),
   };
   const store = new IdbStore('тест', new IDBFactory());
   const loadAsset = jest.fn(async () => PDF);
-  const make = () => webDocuments({ store, assets: { 'files/forms/f.pdf': '/assets/f.pdf' }, fetcher, ports, loadAsset });
-  return { calls, ports, store, loadAsset, make };
+  const network = { online: true };
+  const make = () =>
+    webDocuments({
+      store,
+      assets: { 'files/forms/f.pdf': '/assets/f.pdf' },
+      urlOf: (doc) => doc.url!.replace('https://vsuet.ru/', '/vsuet/'),
+      fetcher,
+      ports,
+      loadAsset,
+      online: () => network.online,
+    });
+  return { calls, ports, store, loadAsset, network, make };
 }
 
 describe('PDF из сборки', () => {
@@ -53,14 +64,56 @@ describe('PDF из сборки', () => {
 });
 
 describe('PDF с сайта вуза', () => {
-  it('до загрузки копии нет, после есть и открывается из памяти браузера', async () => {
+  it('«Скачивать перед открытием» не нужно: файл открывается сразу', async () => {
+    expect((await setup().make()).needsDownloadToOpen).toBe(false);
+  });
+
+  it('«Открыть» открывает копию на самой странице сразу, без ожидания: Safari разрешает окно только сразу после нажатия', async () => {
     const { calls, make } = setup();
     const files = await make();
+    const opened = files.open(order);
+    expect(calls).toEqual(['url /vsuet/documents/sveden/o.pdf']);
+    await expect(opened).resolves.toBe('OPENED');
+  });
+
+  it('без интернета открывается сохранённая копия из памяти браузера', async () => {
+    const { calls, network, make } = setup();
+    const files = await make();
+    await files.download(order);
+    network.online = false;
+    await expect(files.open(order)).resolves.toBe('OPENED');
+    expect(calls).toEqual(['bytes 8 Приказ']);
+  });
+
+  it('без интернета и без копии файл не открыть: об этом говорит понятная ошибка', async () => {
+    const { calls, network, make } = setup();
+    network.online = false;
+    await expect((await make()).open(order)).rejects.toBeInstanceOf(OfflineError);
+    expect(calls).toEqual([]);
+  });
+
+  it('до сохранения копии нет, после есть', async () => {
+    const files = await setup().make();
     expect(files.saved(order)).toBe(false);
     await files.download(order);
     expect(files.saved(order)).toBe(true);
-    await expect(files.open(order)).resolves.toBe('OPENED');
-    expect(calls).toEqual(['bytes 8 Приказ']);
+  });
+
+  it('браузер не дал открыть окно: сообщаем, что открыть нечем', async () => {
+    const { ports, make } = setup();
+    ports.openUrl = () => false;
+    await expect((await make()).open(order)).resolves.toBe('NO_VIEWER');
+  });
+
+  it('«Поделиться» без копии отправляет ссылку на документ, с копией сам файл', async () => {
+    const { calls, make } = setup();
+    const files = await make();
+    await files.share(order);
+    expect(calls).toEqual(['link https://vsuet.ru/documents/sveden/o.pdf Приказ']);
+    calls.length = 0;
+    await files.download(order);
+    await files.share(order);
+    expect(calls).toEqual(['share 8 Приказ']);
   });
 
   it('скачанное переживает перезапуск страницы', async () => {
@@ -68,7 +121,6 @@ describe('PDF с сайта вуза', () => {
     await (await make()).download(order);
     const again = await make();
     expect(again.saved(order)).toBe(true);
-    await expect(again.open(order)).resolves.toBe('OPENED');
   });
 
   it('не PDF с сайта: ошибка, копии нет', async () => {
@@ -110,8 +162,4 @@ describe('PDF с сайта вуза', () => {
     files.cancel(order); // ничего не идёт: не ошибка
   });
 
-  it('«Открыть» ненайденной копии это понятная ошибка', async () => {
-    const files = await setup().make();
-    await expect(files.open(order)).rejects.toThrow('ещё не скачан');
-  });
 });
