@@ -54,7 +54,8 @@
     "web": "expo start --web",
     "test:web-db": "VSUET_TEST_DB=web jest",
     "web:build": "expo export -p web --output-dir dist-web && node web/postbuild.js dist-web",
-    "web:serve": "node web/dev-server.mjs dist-web 8787"
+    "web:serve": "node web/dev-server.mjs dist-web 8787",
+    "web:deploy": "node --no-warnings web/snapshot/cli.js --page dist-web --force"
   },
   "private": true
 }

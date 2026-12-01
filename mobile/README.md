@@ -40,6 +40,28 @@ tools/release/create-key.sh
 
 Номер версии меняется в `app.json` (`version` и `android.versionCode`), после этого нужен `expo prebuild`.
 
+## Веб-версия для iPhone
+
+Та же программа собирается для браузера (`npm run web:build`) и ставится на экран «Домой» из Safari: на iPhone нельзя поставить файл
+из Telegram. Адрес: https://vsuet-pocket.pages.dev (Cloudflare Pages).
+
+- Хранение: SQLite в WebAssembly (sql.js) с копией в IndexedDB, скачанные файлы и документы там же (`src/web/`, службы
+  браузера собирает `src/app/createServices.web.ts`). `VSUET_TEST_DB=web npx jest` (или `npm run test:web-db`) прогоняет все
+  проверки приложения на этой базе.
+- Установка и работа без интернета: `web/postbuild.js` добавляет манифест, значки и сервис-воркер (`web/sw.template.js`).
+  Сервис-воркеры во встроенном браузере Claude не работают, их логика проверена в Jest на подделке окружения.
+- **Файлы вуза.** Сайт vsuet.ru отвечает только российским адресам, а Cloudflare обслуживает из-за границы, поэтому посредник
+  на самом Cloudflare не работает. Вместо него Мак владельца раз в сутки скачивает файлы расписания и документы, проверяет, что
+  это настоящий Excel или PDF, и выкладывает копией на страницу под `/vsuet/...`; телефон берёт копию с той же страницы.
+  Код: `web/snapshot/`; рабочий каталог `~/VsuetSnapshot` (файлы, `state.json`, `log.txt`). Задание в автозапуске:
+  `web/snapshot/install.sh` (12:00 каждый день и при входе в систему; раньше 20 часов после прошлой проверки запуск себя
+  пропускает), снять: `web/snapshot/uninstall.sh`. Пока Мак выключен, на странице лежит последняя копия.
+- **Размещать страницу только так:** `npm run web:build && npm run web:deploy`. Каждая выкладка Cloudflare Pages заменяет
+  всё сразу, а файлы вуза лежат в каталоге снимка, поэтому прямой `wrangler pages deploy` стёр бы их. Нужен wrangler в
+  `web/deploy` (`npm install` там) и вход `wrangler login --scopes account:read user:read pages:write`.
+- `web/proxy.js` и `web/dev-server.mjs` нужны только для проверки на своём компьютере (`npm run web:serve`, живой посредник
+  к сайту вуза, который с Мака в России работает).
+
 ## Устройство
 
 | Каталог | Что делает |

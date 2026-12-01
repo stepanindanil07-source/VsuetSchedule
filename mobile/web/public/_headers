@@ -9,3 +9,6 @@
   Cache-Control: public, max-age=31536000, immutable
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
+# копии файлов вуза: браузер каждый раз спрашивает, не изменился ли файл, и получает «не менялся»
+/vsuet/*
+  Cache-Control: no-cache
