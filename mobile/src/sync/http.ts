@@ -33,7 +33,8 @@ export type Fetcher = (request: ConditionalRequest) => Promise<FetchResult>;
 /** Верхняя граница размера файла: расписания весят сотни килобайт, всё больше 20 МБ это не то, что мы ждём. */
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;
 
-export const fetchFile: Fetcher = async (request) => {
+/** Загрузчик файлов; `rewrite` меняет адрес запроса (в браузере файлы сайта вуза берутся через посредника). */
+export const makeFetcher = (rewrite: (url: string) => string = (url) => url): Fetcher => async (request) => {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), request.timeoutMs);
   const cancel = (): void => controller.abort();
@@ -52,7 +53,7 @@ export const fetchFile: Fetcher = async (request) => {
     if (request.lastModified !== null) headers['If-Modified-Since'] = request.lastModified;
     let response: Response;
     try {
-      response = await fetch(request.url, { headers, signal: controller.signal });
+      response = await fetch(rewrite(request.url), { headers, signal: controller.signal });
     } catch (error) {
       throw broken(error, 'Нет соединения');
     }
@@ -75,6 +76,8 @@ export const fetchFile: Fetcher = async (request) => {
     request.signal?.removeEventListener('abort', cancel);
   }
 };
+
+export const fetchFile: Fetcher = makeFetcher();
 
 /** Начало файла: Excel 2007+ это ZIP («PK»), Excel 97–2003 это контейнер OLE (D0 CF 11 E0). Страница ошибки HTML с кодом 200 не пройдёт. */
 export function looksLikeExcel(bytes: Uint8Array, format: 'XLS' | 'XLSX'): boolean {

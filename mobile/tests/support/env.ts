@@ -9,6 +9,7 @@ import { MemoryFileCache } from '../../src/sync/fileCache';
 import { NoConnectionError, PermanentFetchError, type ConditionalRequest, type FetchResult } from '../../src/sync/http';
 import { SyncService, type SyncConfig } from '../../src/sync/syncService';
 import { NodeDbOpener } from './nodeDb';
+import { createWebTestOpener, type TestDbOpener } from './webTestDb';
 
 const FIXTURES = join(__dirname, '../../../core-ts/fixtures/files');
 
@@ -84,7 +85,7 @@ export class FakeSite {
 }
 
 export interface Env {
-  opener: NodeDbOpener;
+  opener: TestDbOpener;
   app: AppRepo;
   datasets: DatasetManager;
   files: MemoryFileCache;
@@ -95,7 +96,8 @@ export interface Env {
 }
 
 export async function createEnv(configOverride: Partial<SyncConfig> = {}, parsers: ParserRegistry = createParserRegistry()): Promise<Env> {
-  const opener = new NodeDbOpener();
+  // VSUET_TEST_DB=web: те же проверки на базе из браузерной версии
+  const opener: TestDbOpener = process.env.VSUET_TEST_DB === 'web' ? await createWebTestOpener() : new NodeDbOpener();
   const app = await AppRepo.open(opener);
   const datasets = new DatasetManager(opener, app);
   const files = new MemoryFileCache();

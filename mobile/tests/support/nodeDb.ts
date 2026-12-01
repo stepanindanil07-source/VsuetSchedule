@@ -2,7 +2,8 @@ import { mkdtempSync, rmSync, unlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
-import { Mutex, type Db, type DbOpener, type SqlValue } from '../../src/storage/db';
+import { Mutex, type Db, type SqlValue } from '../../src/storage/db';
+import type { TestDbOpener } from './webTestDb';
 
 /** Реализация Db на встроенном в Node SQLite: те же запросы, что на телефоне, без телефона. */
 class NodeDb implements Db {
@@ -43,7 +44,7 @@ class NodeDb implements Db {
 }
 
 /** Базы-файлы во временном каталоге (как на устройстве: закрыли и снова открыли, данные на месте). */
-export class NodeDbOpener implements DbOpener {
+export class NodeDbOpener implements TestDbOpener {
   readonly dir = mkdtempSync(join(tmpdir(), 'vsuet-db-'));
   /** Имена баз, в которые запрещено писать: имитация нехватки места при сборке нового набора. */
   failOnOpen = new Set<string>();

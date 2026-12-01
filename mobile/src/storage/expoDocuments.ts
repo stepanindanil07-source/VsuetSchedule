@@ -4,16 +4,14 @@ import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as IntentLauncher from 'expo-intent-launcher';
 import * as Sharing from 'expo-sharing';
 import { isBundled, type PackDocument } from '../domain/documents';
-import { CancelledFetchError, fetchFile, NoConnectionError, SlowSiteError, type Fetcher } from '../sync/http';
-import { CancelledDownloadError, OfflineError, SlowDownloadError, type DocumentFiles } from './documentFiles';
+import { fetchFile, type Fetcher } from '../sync/http';
+import { fetchPdf, type DocumentFiles } from './documentFiles';
 
 /** Сколько ждать отказа в запуске программы просмотра: он приходит сразу. */
 const REFUSAL_MS = 700;
 
 /** Сколько ждать файл с сайта: самые большие приказы весят несколько мегабайт. */
 const DOWNLOAD_MS = 120_000;
-
-const isPdf = (bytes: Uint8Array): boolean => String.fromCharCode(...bytes.slice(0, 5)) === '%PDF-';
 
 function folder(parent: Directory, name: string): Directory {
   const dir = new Directory(parent, name);
@@ -55,21 +53,13 @@ export function expoDocuments(assets: Record<string, number>, fetcher: Fetcher =
 
   /** Загрузка с сайта в копию на телефоне. */
   const fetchCopy = async (doc: PackDocument, signal: AbortSignal): Promise<void> => {
-    let result;
-    try {
-      result = await fetcher({ url: doc.url!, etag: null, lastModified: null, timeoutMs: DOWNLOAD_MS, signal });
-    } catch (error) {
-      if (error instanceof CancelledFetchError) throw new CancelledDownloadError(error.message);
-      if (error instanceof SlowSiteError) throw new SlowDownloadError(error.message);
-      throw error instanceof NoConnectionError ? new OfflineError(error.message) : error;
-    }
-    if (result.status !== 'OK' || !isPdf(result.bytes)) throw new Error(`Сайт прислал не PDF: ${doc.url}`);
+    const bytes = await fetchPdf(fetcher, doc, signal, DOWNLOAD_MS);
     const dir = folder(new Directory(Paths.document), 'docs');
     // сначала во временный файл: оборванная запись не испортит прежнюю копию
     const temp = new File(dir, `${doc.id}.tmp`);
     if (temp.exists) temp.delete();
     temp.create();
-    await temp.write(result.bytes);
+    await temp.write(bytes);
     const target = copyOf(doc);
     if (target.exists) target.delete();
     await temp.move(target);

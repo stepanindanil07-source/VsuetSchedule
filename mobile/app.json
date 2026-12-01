@@ -16,6 +16,16 @@
       "package": "dev.vsuetschedule.app",
       "versionCode": 7
     },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "name": "Расписание ВГУИТ",
+      "shortName": "Расписание",
+      "backgroundColor": "#FFFFFF",
+      "themeColor": "#2F5BE6",
+      "display": "standalone",
+      "lang": "ru"
+    },
     "plugins": [
       "expo-sqlite",
       "./plugins/withNetworkSecurityConfig",
