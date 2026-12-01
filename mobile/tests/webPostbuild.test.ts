@@ -15,6 +15,11 @@ describe('страница для экрана «Домой»', () => {
     expect(html).toContain("navigator.serviceWorker.register('/sw.js')");
   });
 
+  // браузер сам проверяет новый воркер не чаще раза в сутки: страница просит проверку при каждом открытии
+  it('при каждом открытии страница просит браузер проверить новую версию воркера', () => {
+    expect(html).toMatch(/register\('\/sw\.js'\)\.then\(function \(registration\) \{ registration\.update\(\); \}\)/);
+  });
+
   it('страница знает про вырез и жест «домой», остальное поле viewport сохраняется', () => {
     expect(html).toContain('content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover"');
   });
@@ -34,11 +39,17 @@ describe('страница для экрана «Домой»', () => {
 });
 
 describe('сервис-воркер', () => {
-  const template = "const VERSION = '__VERSION__';\nconst PRECACHE = __PRECACHE__;";
+  const template = "const VERSION = '__VERSION__';\nconst PRECACHE = __PRECACHE__;\nconst OPTIONAL = __OPTIONAL__;";
   const files = [{ path: '/b.js', hash: '2' }, { path: '/a.js', hash: '1' }];
 
   it('список файлов подставлен по порядку, как JSON', () => {
     expect(buildServiceWorker(template, files)).toMatch(/const PRECACHE = \["\/a\.js","\/b\.js"\];/);
+  });
+
+  it('необязательные файлы (бланки, фото) идут отдельным списком', () => {
+    const text = buildServiceWorker("const PRECACHE = __PRECACHE__; const OPTIONAL = __OPTIONAL__; const VERSION = '__VERSION__';", [...files, { path: '/doc.pdf', hash: '9', optional: true }]);
+    expect(text).toContain('const PRECACHE = ["/a.js","/b.js"];');
+    expect(text).toContain('const OPTIONAL = ["/doc.pdf"];');
   });
 
   it('версия не зависит от порядка файлов и меняется, когда меняется любой из них', () => {

@@ -12,12 +12,13 @@ const template = readFileSync(join(__dirname, '../web/sw.template.js'), 'utf8');
 const FILES = [
   { path: '/', hash: 'h0' },
   { path: '/_expo/static/js/web/app-1.js', hash: 'h1' },
+  { path: '/assets/assets/documents/files/forms/a.pdf', hash: 'h2', optional: true },
 ];
 
 type Listener = (event: unknown) => void;
 
 function boot(options: { online?: boolean; known?: Record<string, string>; staleCaches?: string[]; redirected?: string[] } = {}) {
-  const network = new Map<string, string>(Object.entries(options.known ?? { '/': 'ШАБЛОН', '/_expo/static/js/web/app-1.js': 'код', '/assets/new.png': 'картинка' }));
+  const network = new Map<string, string>(Object.entries(options.known ?? { '/': 'ШАБЛОН', '/_expo/static/js/web/app-1.js': 'код', '/assets/assets/documents/files/forms/a.pdf': 'бланк', '/assets/new.png': 'картинка' }));
   let online = options.online ?? true;
   const stores = new Map<string, Map<string, string>>((options.staleCaches ?? []).map((name) => [name, new Map<string, string>()]));
   const fetched: string[] = [];
@@ -55,6 +56,11 @@ function boot(options: { online?: boolean; known?: Record<string, string>; stale
             if (got === undefined) throw new Error(`нет файла ${path}`);
             store.set(keyOf(path), got);
           }
+        },
+        async add(path: string) {
+          const got = network.get(keyOf(path));
+          if (got === undefined) throw new Error(`нет файла ${path}`);
+          store.set(keyOf(path), got);
         },
         async match(input: string | { url: string }) {
           const got = store.get(keyOf(input));
@@ -111,15 +117,23 @@ describe('установка', () => {
   it('все файлы страницы кладутся в память, воркер сразу берёт управление', async () => {
     const sw = boot();
     await sw.dispatch('install');
-    expect([...sw.stores.get(cacheName())!.keys()].sort()).toEqual(['/', '/_expo/static/js/web/app-1.js']);
+    expect([...sw.stores.get(cacheName())!.keys()].sort()).toEqual(['/', '/_expo/static/js/web/app-1.js', '/assets/assets/documents/files/forms/a.pdf'].sort());
     expect(sw.state().skipped).toBe(true);
     await sw.dispatch('activate');
     expect(sw.state().claimed).toBe(true);
   });
 
-  it('если какого-то файла нет, установка не удаётся целиком, а не остаётся половинчатой', async () => {
+  it('если нет файла самой страницы, установка не удаётся целиком, а не остаётся половинчатой', async () => {
     const sw = boot({ known: { '/': 'x' } });
     await expect(sw.dispatch('install')).rejects.toThrow('нет файла');
+  });
+
+  // слабая связь с Cloudflare в России: из-за одного не пришедшего бланка воркер не должен оставаться прежним, сломанным
+  it('если не пришёл только необязательный файл (бланк, фото), воркер всё равно устанавливается', async () => {
+    const sw = boot({ known: { '/': 'ШАБЛОН', '/_expo/static/js/web/app-1.js': 'код' } });
+    await sw.dispatch('install');
+    expect([...sw.stores.get(cacheName())!.keys()].sort()).toEqual(['/', '/_expo/static/js/web/app-1.js']);
+    expect(sw.state().skipped).toBe(true);
   });
 
   it('новая версия убирает память прежней, чужие хранилища не трогает', async () => {

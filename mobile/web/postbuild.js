@@ -21,7 +21,7 @@ const HEAD = `
   /* Safari увеличивает страницу, когда фокус попадает в поле с шрифтом меньше 16 пикселей */
   input, textarea { font-size: 16px !important; }
 </style>
-<script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js'); });</script>
+<script>if ('serviceWorker' in navigator) addEventListener('load', function () { navigator.serviceWorker.register('/sw.js').then(function (registration) { registration.update(); }); });</script>
 `;
 
 /** Теги для установки на экран «Домой»; поле viewport получает viewport-fit=cover, чтобы страница знала про вырез и жест «домой». */
@@ -38,7 +38,8 @@ export function prepareHtml(html) {
 export function buildServiceWorker(template, files) {
   const list = [...files].sort((a, b) => a.path.localeCompare(b.path));
   const version = createHash('sha256').update(list.map((f) => `${f.path}:${f.hash}`).join('\n')).digest('hex').slice(0, 12);
-  return template.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(list.map((f) => f.path)));
+  const paths = (optional) => JSON.stringify(list.filter((f) => (f.optional === true) === optional).map((f) => f.path));
+  return template.replace('__VERSION__', version).replace('__PRECACHE__', paths(false)).replace('__OPTIONAL__', paths(true));
 }
 
 /**
@@ -46,6 +47,9 @@ export function buildServiceWorker(template, files) {
  * Страница лежит под адресом «/»: на «/index.html» Cloudflare Pages отвечает переадресацией.
  */
 const NOT_CACHED = new Set(['sw.js', 'metadata.json', '_headers', '_routes.json']);
+
+/** Бланки и фото тем: нужны не сразу, их можно докачать позже. */
+const OPTIONAL = /^assets\/assets\/(documents|photos)\//;
 
 async function walk(dir) {
   const out = [];
@@ -92,7 +96,7 @@ export async function postbuild(root) {
   for (const path of await walk(root)) {
     const name = relative(root, path).split(sep).join('/');
     if (NOT_CACHED.has(name)) continue;
-    files.push({ path: name === 'index.html' ? '/' : encodeURI(`/${name}`), hash: createHash('sha256').update(await readFile(path)).digest('hex') });
+    files.push({ path: name === 'index.html' ? '/' : encodeURI(`/${name}`), hash: createHash('sha256').update(await readFile(path)).digest('hex'), optional: OPTIONAL.test(name) });
   }
   await writeFile(join(root, 'sw.js'), buildServiceWorker(await readFile(join(here, 'sw.template.js'), 'utf8'), files));
   return files.length;

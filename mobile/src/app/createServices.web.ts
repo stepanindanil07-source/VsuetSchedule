@@ -7,6 +7,7 @@ import { parsePack } from '../domain/documents';
 import { makeFetcher } from '../sync/http';
 import type { Services } from '../state/store';
 import { browserPdfPorts, browserPhotoPorts } from '../web/browserPorts';
+import { browserHealDeps, healBrowser } from '../web/selfHeal';
 import { IdbDbStorage, IdbFileCache, IdbStore } from '../web/idb';
 import { viaProxy } from '../web/proxy';
 import { WebDbOpener } from '../web/webDb';
@@ -20,8 +21,21 @@ import { assembleServices } from './assembleServices';
  */
 const PROXY_BASE = process.env.EXPO_PUBLIC_PROXY_BASE ?? '';
 
-/** Службы браузера: SQLite в WebAssembly, IndexedDB, файлы сайта вуза через посредника. */
+/**
+ * Службы браузера: SQLite в WebAssembly, IndexedDB, файлы сайта вуза через посредника. Если страница не смогла запуститься,
+ * один раз стирается воркер с памятью (старый воркер мог хранить испорченную копию) и она открывается заново.
+ */
 export async function createServices(): Promise<Services> {
+  try {
+    return await build();
+  } catch (error) {
+    // после перезагрузки это обещание уже не важно; если стереть не вышло, человек видит исходную ошибку
+    if (await healBrowser(browserHealDeps)) return new Promise<Services>(() => undefined);
+    throw error;
+  }
+}
+
+async function build(): Promise<Services> {
   const store = new IdbStore();
   const sql = await initSqlJs({ locateFile: () => Asset.fromModule(sqlWasm).uri });
   const opener = new WebDbOpener(sql, new IdbDbStorage(store));

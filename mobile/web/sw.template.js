@@ -1,7 +1,10 @@
 // Сервис-воркер: приложение открывается и работает без интернета. Файл собирает web/postbuild.js, подставляя список файлов страницы.
 const VERSION = '__VERSION__';
 const CACHE = `vsuet-${VERSION}`;
+/** Без этих файлов страница не работает: установка воркера считается неудачной, если хоть один не пришёл. */
 const PRECACHE = __PRECACHE__;
+/** Бланки и фото: нужны не сразу. Слабая связь не должна из-за них оставлять прежний воркер. */
+const OPTIONAL = __OPTIONAL__;
 
 /** Safari не принимает от сервис-воркера ответ, пришедший после переадресации («Response served by service worker has redirections»). */
 const withoutRedirect = (response) =>
@@ -10,7 +13,13 @@ const withoutRedirect = (response) =>
     : response;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
+  event.waitUntil(
+    caches.open(CACHE).then(async (cache) => {
+      await cache.addAll(PRECACHE);
+      self.skipWaiting();
+      await Promise.all(OPTIONAL.map((path) => cache.add(path).catch(() => undefined)));
+    }),
+  );
 });
 
 self.addEventListener('activate', (event) => {
