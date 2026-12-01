@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { PanResponder, Pressable, StyleSheet, View, type GestureResponderEvent, type HostInstance, type LayoutChangeEvent } from 'react-native';
+import { PanResponder, Platform, Pressable, StyleSheet, View, type GestureResponderEvent, type HostInstance, type LayoutChangeEvent } from 'react-native';
 import Svg, { Circle, G, Polyline } from 'react-native-svg';
 import { planColours } from '../../plan/appearance';
 import { fitCamera, focusCamera, moveCamera, zoomCamera, type Bounds, type Camera } from '../../plan/camera';
@@ -10,6 +10,9 @@ import { Text } from '../common/text';
 import { useTheme } from '../common/theme';
 import { FloorColumn } from './FloorColumn';
 import { FloorDrawing } from './FloorDrawing';
+
+/** В браузере жесты на плане наши: без этого Safari сам прокручивает страницу и увеличивает её двумя пальцами. */
+const WEB_OWN_TOUCHES = Platform.OS === 'web' ? ({ touchAction: 'none' } as object) : null;
 
 interface Props {
   building: PlanBuilding;
@@ -141,7 +144,7 @@ export function PlanCanvas({ building, floor, targets, start, startEntrance, rou
 
   return (
     <View testID="plan-frame" style={[styles.frame, { borderRadius: t.radius.button, borderColor: t.border, backgroundColor: colours.background }]}>
-      <View testID="plan-canvas" ref={container} onLayout={onLayout} style={styles.canvas} {...responder.panHandlers}>
+      <View testID="plan-canvas" ref={container} onLayout={onLayout} style={[styles.canvas, WEB_OWN_TOUCHES]} {...responder.panHandlers}>
         {size.width > 0 && (
           <Svg width={size.width} height={size.height}>
             <G transform={`translate(${current.tx} ${current.ty}) scale(${current.scale})`}>

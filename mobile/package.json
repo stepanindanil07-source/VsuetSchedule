@@ -53,7 +53,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "test:web-db": "VSUET_TEST_DB=web jest",
-    "web:build": "expo export -p web --output-dir dist-web",
+    "web:build": "expo export -p web --output-dir dist-web && node web/postbuild.js dist-web",
     "web:serve": "node web/dev-server.mjs dist-web 8787"
   },
   "private": true
