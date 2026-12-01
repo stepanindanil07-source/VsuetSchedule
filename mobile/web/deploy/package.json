@@ -1,0 +1,8 @@
+{
+  "name": "vsuet-web-deploy",
+  "private": true,
+  "description": "Инструмент размещения веб-версии на Cloudflare Pages. Отдельно от приложения, чтобы его тяжёлые зависимости не попадали в обычную установку.",
+  "devDependencies": {
+    "wrangler": "4.170.0"
+  }
+}

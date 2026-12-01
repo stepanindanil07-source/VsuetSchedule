@@ -1,4 +1,7 @@
-import { buildServiceWorker, prepareHtml } from '../web/postbuild.js';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { buildServiceWorker, moveVendorAssets, prepareHtml } from '../web/postbuild.js';
 
 const PAGE = '<!doctype html><html lang="ru"><head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" /><title>Расписание ВГУИТ</title></head><body><div id="root"></div></body></html>';
 
@@ -43,5 +46,44 @@ describe('сервис-воркер', () => {
     expect(version(files)).toBe(version([...files].reverse()));
     expect(version(files)).not.toBe(version([{ path: '/b.js', hash: '2' }, { path: '/a.js', hash: 'другой' }]));
     expect(version(files)).not.toBe(version([...files, { path: '/c.js', hash: '3' }]));
+  });
+});
+
+describe('файлы библиотек', () => {
+  /** Cloudflare Pages при загрузке пропускает любые папки node_modules, а для неизвестных адресов отдаёт главную страницу: вместо файла WebAssembly приходил HTML. */
+  const build = () => {
+    const root = mkdtempSync(join(tmpdir(), 'vsuet-web-'));
+    mkdirSync(join(root, 'assets/node_modules/sql.js/dist'), { recursive: true });
+    mkdirSync(join(root, 'assets/assets/documents'), { recursive: true });
+    mkdirSync(join(root, '_expo/static/js/web'), { recursive: true });
+    writeFileSync(join(root, 'assets/node_modules/sql.js/dist/sql.wasm'), 'wasm');
+    writeFileSync(join(root, 'assets/assets/documents/a.pdf'), 'pdf');
+    writeFileSync(join(root, '_expo/static/js/web/app.js'), 'a={httpServerLocation:"/assets/node_modules/sql.js/dist"};b={httpServerLocation:"/assets/assets/documents"};c="/assets/node_modules/x"');
+    return root;
+  };
+
+  it('файлы переезжают в vendor, ссылки в сборке меняются вместе с ними', async () => {
+    const root = build();
+    expect(await moveVendorAssets(root)).toBe(2);
+    expect(readFileSync(join(root, 'assets/vendor/sql.js/dist/sql.wasm'), 'utf8')).toBe('wasm');
+    expect(existsSync(join(root, 'assets/node_modules'))).toBe(false);
+    const code = readFileSync(join(root, '_expo/static/js/web/app.js'), 'utf8');
+    expect(code).toContain('"/assets/vendor/sql.js/dist"');
+    expect(code).not.toContain('node_modules');
+    expect(code).toContain('"/assets/assets/documents"');
+  });
+
+  it('свои файлы приложения остаются на месте, повторный запуск ничего не ломает', async () => {
+    const root = build();
+    await moveVendorAssets(root);
+    expect(readFileSync(join(root, 'assets/assets/documents/a.pdf'), 'utf8')).toBe('pdf');
+    expect(await moveVendorAssets(root)).toBe(0);
+    expect(readFileSync(join(root, 'assets/vendor/sql.js/dist/sql.wasm'), 'utf8')).toBe('wasm');
+  });
+
+  it('сборка без библиотечных файлов это не ошибка', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'vsuet-web-'));
+    mkdirSync(join(root, '_expo/static/js/web'), { recursive: true });
+    expect(await moveVendorAssets(root)).toBe(0);
   });
 });

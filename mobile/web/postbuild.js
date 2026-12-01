@@ -1,7 +1,7 @@
 // Дорабатывает собранную страницу (dist-web) для установки на экран «Домой»: теги в index.html, манифест, значки, сервис-воркер.
 // Запуск: node web/postbuild.js [каталог], после `expo export -p web`.
 import { createHash } from 'node:crypto';
-import { cp, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { cp, readFile, readdir, rename, stat, writeFile } from 'node:fs/promises';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,7 +41,10 @@ export function buildServiceWorker(template, files) {
   return template.replace('__VERSION__', version).replace('__PRECACHE__', JSON.stringify(list.map((f) => f.path)));
 }
 
-/** Файлы, которые страница обязана иметь под рукой без интернета. `_headers`, `_routes.json` и карта сборки к ним не относятся. */
+/**
+ * Файлы, которые страница обязана иметь под рукой без интернета. `_headers`, `_routes.json` и карта сборки к ним не относятся.
+ * Страница лежит под адресом «/»: на «/index.html» Cloudflare Pages отвечает переадресацией.
+ */
 const NOT_CACHED = new Set(['sw.js', 'metadata.json', '_headers', '_routes.json']);
 
 async function walk(dir) {
@@ -54,10 +57,36 @@ async function walk(dir) {
   return out;
 }
 
+/**
+ * Cloudflare Pages не загружает папки node_modules, а для адреса без файла отдаёт главную страницу. Файлы библиотек
+ * (WebAssembly для SQLite, шрифты) лежат в assets/node_modules, поэтому на телефон вместо них приходил HTML.
+ * Папка переименовывается в assets/vendor, ссылки на неё в собранном коде заменяются. Возвращает число заменённых ссылок.
+ */
+export async function moveVendorAssets(root) {
+  const from = join(root, 'assets', 'node_modules');
+  try {
+    await stat(from);
+  } catch {
+    return 0;
+  }
+  await rename(from, join(root, 'assets', 'vendor'));
+  let replaced = 0;
+  for (const path of await walk(join(root, '_expo'))) {
+    if (!path.endsWith('.js')) continue;
+    const code = await readFile(path, 'utf8');
+    const parts = code.split('assets/node_modules');
+    if (parts.length === 1) continue;
+    replaced += parts.length - 1;
+    await writeFile(path, parts.join('assets/vendor'));
+  }
+  return replaced;
+}
+
 export async function postbuild(root) {
   const indexPath = join(root, 'index.html');
   await writeFile(indexPath, prepareHtml(await readFile(indexPath, 'utf8')));
   await cp(join(here, 'public'), root, { recursive: true });
+  await moveVendorAssets(root);
 
   const files = [];
   for (const path of await walk(root)) {
@@ -65,8 +94,6 @@ export async function postbuild(root) {
     if (NOT_CACHED.has(name)) continue;
     files.push({ path: name === 'index.html' ? '/' : encodeURI(`/${name}`), hash: createHash('sha256').update(await readFile(path)).digest('hex') });
   }
-  // «/» и «/index.html» отдают одну и ту же страницу: в памяти нужны оба адреса
-  files.push({ path: '/index.html', hash: files.find((f) => f.path === '/').hash });
   await writeFile(join(root, 'sw.js'), buildServiceWorker(await readFile(join(here, 'sw.template.js'), 'utf8'), files));
   return files.length;
 }

@@ -44,8 +44,9 @@ export async function proxyRequest(request, upstreamFetch = fetch) {
   let response;
   try {
     response = await upstreamFetch(target.href, { method: request.method, headers, redirect: 'follow' });
-  } catch {
-    return reply(502, 'Сайт вуза не ответил');
+  } catch (error) {
+    // причина нужна тому, кто разбирается, почему файл не пришёл; в ней нет ничего личного
+    return reply(502, `Сайт вуза не ответил: ${error instanceof Error ? error.message : 'неизвестная ошибка'}`);
   }
   // переадресация могла увести на чужой сайт
   if (response.url && new URL(response.url).host !== 'vsuet.ru') return reply(502, 'Сайт вуза ответил странно');

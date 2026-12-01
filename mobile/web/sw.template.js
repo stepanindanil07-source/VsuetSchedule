@@ -3,6 +3,12 @@ const VERSION = '__VERSION__';
 const CACHE = `vsuet-${VERSION}`;
 const PRECACHE = __PRECACHE__;
 
+/** Safari не принимает от сервис-воркера ответ, пришедший после переадресации («Response served by service worker has redirections»). */
+const withoutRedirect = (response) =>
+  response.redirected
+    ? response.blob().then((body) => new Response(body, { status: response.status, statusText: response.statusText, headers: response.headers }))
+    : response;
+
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()));
 });
@@ -23,18 +29,18 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/vsuet/')) return;
 
   if (request.mode === 'navigate') {
-    // страница открывается сразу из памяти, свежая версия подтягивается для следующего запуска
+    // страница открывается сразу из памяти, свежая версия подтягивается для следующего запуска; любой адрес приложения это та же страница
     event.respondWith(
       caches.open(CACHE).then(async (cache) => {
-        const saved = await cache.match('/index.html');
+        const saved = await cache.match('/');
         const update = fetch(request).then((response) => {
-          if (response.ok) cache.put('/index.html', response.clone());
+          if (response.ok) cache.put('/', response.clone());
           return response;
         });
-        if (saved === undefined) return update;
+        if (saved === undefined) return withoutRedirect(await update);
         // без сети обновление не удаётся, и это не ошибка: страница уже открыта из памяти
         event.waitUntil(update.catch(() => undefined));
-        return saved;
+        return withoutRedirect(saved);
       }),
     );
     return;
